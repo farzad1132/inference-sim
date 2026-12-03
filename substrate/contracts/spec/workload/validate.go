@@ -23,20 +23,49 @@ func isHex(s string) bool {
 func (b *Binding) Validate() *validate.Problems {
 	p := &validate.Problems{}
 	arms := 0
-	for _, set := range []bool{b.Shape != "", b.Trace != nil, b.Replay != nil} {
+	for _, set := range []bool{b.Shape != "", b.Trace != nil, b.Replay != nil, b.Mooncake != nil} {
 		if set {
 			arms++
 		}
 	}
 	switch {
 	case arms > 1:
-		p.Errorf("a workload is one of a shape, a trace or a replay; set exactly one")
+		p.Errorf("a workload is one of a shape, a trace, a replay or a mooncake trace; set exactly one")
 	case arms == 0:
-		p.Errorf("a workload binding chooses a shape, a trace or a replay; omit the workload entirely for a scenario with no traffic")
+		p.Errorf("a workload binding chooses a shape, a trace, a replay or a mooncake trace; omit the workload entirely for a scenario with no traffic")
 	case b.Trace != nil:
 		p.Merge("trace", b.Trace.Validate())
 	case b.Replay != nil:
 		p.Merge("replay", b.Replay.Validate())
+	case b.Mooncake != nil:
+		p.Merge("mooncake", b.Mooncake.Validate())
+	}
+	return p
+}
+
+// Validate performs field-level validation of a Mooncake trace reference.
+func (m *MooncakeRef) Validate() *validate.Problems {
+	p := &validate.Problems{}
+	if m.Data == "" {
+		p.Field("data", "required: the path to the Mooncake JSONL file")
+	}
+	if m.SHA256 != "" {
+		p.SHA256Field("sha256", m.SHA256)
+	}
+	if m.Rows < 0 {
+		p.Field("rows", "must not be negative")
+	}
+	if m.Format != MooncakeFull && m.Format != MooncakeDelta {
+		p.Field("format", "%q is not %q or %q", m.Format, MooncakeFull, MooncakeDelta)
+	}
+	if m.BlockSize <= 0 {
+		p.Field("block_size", "must be positive: the prompt tokens one hash id stands for")
+	}
+	if p.FiniteField("speedup", m.Speedup) && m.Speedup <= 0 {
+		p.Field("speedup", "must be positive")
+	}
+	if m.Concurrency < 0 {
+		p.Field("concurrency", "must not be negative")
 	}
 	return p
 }

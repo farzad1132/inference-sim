@@ -2490,6 +2490,9 @@
     "workload.Binding": {
       "additionalProperties": false,
       "properties": {
+        "mooncake": {
+          "$ref": "#/$defs/workload.MooncakeRef"
+        },
         "replay": {
           "$ref": "#/$defs/workload.Replay"
         },
@@ -2578,6 +2581,43 @@
       "required": [
         "huggingface",
         "revision"
+      ],
+      "type": "object"
+    },
+    "workload.MooncakeRef": {
+      "additionalProperties": false,
+      "properties": {
+        "block_size": {
+          "type": "integer"
+        },
+        "concurrency": {
+          "type": "integer"
+        },
+        "data": {
+          "type": "string"
+        },
+        "format": {
+          "enum": [
+            "mooncake",
+            "mooncake-delta"
+          ],
+          "type": "string"
+        },
+        "rows": {
+          "type": "integer"
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "speedup": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "block_size",
+        "data",
+        "format",
+        "speedup"
       ],
       "type": "object"
     },

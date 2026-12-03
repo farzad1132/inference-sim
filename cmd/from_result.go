@@ -219,7 +219,7 @@ func markRerun(r *result.Result) {
 }
 
 // replaysATrace reports whether the Result is a replay's: the generator of its frame binds a
-// trace or an agentic replay, rather than a generated stream. It reads the frame as the
+// trace, an agentic replay or a Mooncake trace, rather than a generated stream. It reads the frame as the
 // document's generic form, so it names no field of the binding.
 func replaysATrace(r *result.Result) bool {
 	data, err := yaml.Marshal(r.Frame.Generator)
@@ -236,6 +236,9 @@ func replaysATrace(r *result.Result) bool {
 				return true
 			}
 			if _, replay := m["replay"]; replay {
+				return true
+			}
+			if _, mooncake := m["mooncake"]; mooncake {
 				return true
 			}
 		}

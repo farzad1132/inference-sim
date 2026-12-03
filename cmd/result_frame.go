@@ -23,6 +23,7 @@ const (
 	generatorConcurrency   = "concurrency"    // run --concurrency: closed-loop virtual users
 	generatorTrace         = "trace"          // replay --trace-header/--trace-data
 	generatorAgenticReplay = "agentic_replay" // replay --agentic-scenario
+	generatorMooncake      = "mooncake"       // replay --mooncake
 )
 
 // frameRandomGenerator names the random-number generator every draw comes from, with its

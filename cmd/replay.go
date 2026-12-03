@@ -52,8 +52,15 @@ Known limitations:
     where requests queue past 2x max_arrival, pass --horizon explicitly and monitor
     still_queued/still_running in the aggregate metrics output.
 
+A Mooncake JSONL trace (aisim's trace format) replays with --mooncake instead: each row's
+hash_ids name its prompt's blocks of --mooncake-block-size tokens, so requests share exactly
+the blocks they name; a session's turns run one at a time, each sent its delay after the
+previous turn resolves. No client deadline applies unless --timeout is set.
+
 Example:
   blis replay --trace-header t.yaml --trace-data d.csv \
+    --scenario <scenario.yaml> --scenarios <dir>
+  blis replay --mooncake trace.jsonl --mooncake-block-size 64 \
     --scenario <scenario.yaml> --scenarios <dir>`,
 	Run: func(cmd *cobra.Command, args []string) {
 		level, err := logrus.ParseLevel(logLevel)
@@ -63,12 +70,13 @@ Example:
 		logrus.SetLevel(level)
 		validateRouterFlags()
 		checkResultFlags()
+		checkMooncakeFlags(cmd)
 		defer applyFromResult("replay", cmd)()
 		snapshotResultFlags("replay", cmd)
 
 		// Validate required inputs (BC-6, BC-8). An agentic replay (#1937) reads its
-		// corpus instead of a TraceV2 file.
-		if !agentXRequested() {
+		// corpus instead of a TraceV2 file, and a Mooncake replay its JSONL trace.
+		if !agentXRequested() && !mooncakeRequested() {
 			if traceHeaderPath == "" {
 				logrus.Fatalf("--trace-header is required")
 			}
@@ -93,8 +101,15 @@ Example:
 		// and carries an empty generated-mode header through the shared path below.
 		var agx *agentXRun
 		var agxInitial []*sim.Request
+		var mc *mooncakeRun
+		var mcInitial []*sim.Request
 		var traceData *workload.TraceV2
-		if agentXRequested() {
+		if mooncakeRequested() {
+			// A Mooncake replay's driver issues every request, as an agentic one's does.
+			mc, mcInitial = buildMooncakeRun(cmd)
+			traceData = &workload.TraceV2{Header: workload.TraceHeader{Version: workload.TraceVersion, TimeUnit: "microseconds", Mode: "generated"}}
+			replaySessionMode = "mooncake"
+		} else if agentXRequested() {
 			agx, agxInitial = buildAgentXRun(cmd)
 			traceData = &workload.TraceV2{Header: workload.TraceHeader{Version: workload.TraceVersion, TimeUnit: "microseconds", Mode: "generated"}}
 			replaySessionMode = "agentic"
@@ -130,7 +145,7 @@ Example:
 		// the growing accumulate-delta input reconstructed like "closed-loop". It is the
 		// only faithful replay mode for a high-concurrency agentic corpus — see the guards
 		// and request-building branch below.
-		if replaySessionMode != "fixed" && replaySessionMode != "closed-loop" && replaySessionMode != "fixed-accumulate" && agx == nil {
+		if replaySessionMode != "fixed" && replaySessionMode != "closed-loop" && replaySessionMode != "fixed-accumulate" && agx == nil && mc == nil {
 			logrus.Fatalf("--session-mode must be \"fixed\", \"closed-loop\", or \"fixed-accumulate\", got %q", replaySessionMode)
 		}
 		if err := check.DurationMs("--think-time-ms", int64(replayThinkTimeMs)); err != nil {
@@ -241,6 +256,8 @@ Example:
 			// The agentic driver issues every request itself (#1937): the warm-up's
 			// initial sends now, the rest as follow-ups and gated sends.
 			requests = agxInitial
+		case "mooncake":
+			requests = mcInitial
 		case "closed-loop":
 			// Closed-loop: inject only round-0 requests; SessionManager drives follow-ups.
 			// The blueprints get the horizon the simulation runs to (#1615, INV-13): unlimited
@@ -335,6 +352,7 @@ Example:
 			applyReplayTimeout(requests, nil, requestTimeoutSecs)
 		}
 		if cmd.Flags().Changed("timeout") && agx == nil {
+			// A Mooncake replay applies it in its driver (mooncakeTimeoutUs).
 			if requestTimeoutSecs > 0 {
 				logrus.Infof("--timeout %ds: every replayed round uses a %ds client deadline (overriding the trace)", requestTimeoutSecs, requestTimeoutSecs)
 			} else {
@@ -382,10 +400,10 @@ Example:
 		// stays header-authoritative (INV-13). An agentic replay has no trace, so no recorded
 		// deployment: the scenario's offload block is its tiers.
 		kvOffloadCfg := reconcileReplayKVOffload(traceData.Header.KVOffload,
-			!replayRecordsDeployment(traceData.Header, agx != nil))
+			!replayRecordsDeployment(traceData.Header, agx != nil || mc != nil))
 		// The decode pool of a P/D replay reconciles its own scenario offload against the same record.
 		decodeOffloadCfg := reconcileReplayDecodeKVOffload(traceData.Header.KVOffload,
-			!replayRecordsDeployment(traceData.Header, agx != nil))
+			!replayRecordsDeployment(traceData.Header, agx != nil || mc != nil))
 
 		// Resolve the latency model (single code path shared with runCmd).
 		lr := resolveLatencyConfig(cmd)
@@ -555,6 +573,9 @@ Example:
 		switch {
 		case agx != nil:
 			onRequestDone = agx.driver.OnComplete
+		case mc != nil:
+			onRequestDone = mc.driver.OnComplete
+			unservedHook = mc.driver.OnUnserved
 		case poolDriver != nil:
 			onRequestDone = func(req *sim.Request, clock int64) []*sim.Request {
 				followUps := poolDriver.OnComplete(req, clock)
@@ -615,6 +636,9 @@ Example:
 			ps, pe := agx.driver.Window()
 			logrus.Infof("agentic replay: profiling %s -> %s, %+v", fmtUs(ps), fmtUs(pe), agx.driver.Stats())
 		}
+		if mc != nil {
+			mc.logStats()
+		}
 		if poolDriver != nil {
 			// A session is started when its round 0 arrived. A refill the horizon discarded was
 			// created and ended not_started (DEV-9), so the fate ledger counts it unstarted (#1483).
@@ -652,15 +676,24 @@ Example:
 		// An agentic replay sets the measured window on the aggregate before the
 		// document is computed from it.
 		agx.setMeasuredWindow(cs.AggregatedMetrics())
+		var run runControls
+		var frame frameGenerator
+		var numRequestsCap int
+		if mc != nil {
+			// The driver sends follow-ups itself, so the trace's request count is the cap.
+			run, frame, numRequestsCap = mc.runControls(), mc.frameGenerator(), mc.requests()
+		} else {
+			run, frame, numRequestsCap = replayRunControls(agx, traceData, allRequests, cs.Horizon()), replayFrameGenerator(agx), len(allRequests)
+		}
 		emitRunResult(postRun{
-			cs: cs, gateway: gw, run: replayRunControls(agx, traceData, allRequests, cs.Horizon()), goodputTargets: goodputTargets,
+			cs: cs, gateway: gw, run: run, goodputTargets: goodputTargets,
 			satTracer: satTracer, agentic: agx.resultSummary(), started: startTime,
-			frame: replayFrameGenerator(agx),
+			frame: frame,
 			// A replay stops when its requests are exhausted or its horizon is reached: the
 			// frame's stop rule states the count it replays (the trace's records, or the
 			// agentic scenario's requests), which is what a pooled replay without a horizon
 			// stops on.
-			numRequestsCap: len(allRequests),
+			numRequestsCap: numRequestsCap,
 		})
 
 		// Export trace if requested (runs LAST, after all primary metrics are emitted —
@@ -725,6 +758,7 @@ func init() {
 	// Saturation trace flags (#1516): --detectors + --saturation-report.
 	registerDetectorFlags(replayCmd)
 	registerAgentXReplayFlags(replayCmd)
+	registerMooncakeReplayFlags(replayCmd)
 	// The Result document's encoding, file and summary view (#1871).
 	registerResultFlags(replayCmd)
 

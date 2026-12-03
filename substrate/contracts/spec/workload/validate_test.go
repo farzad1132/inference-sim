@@ -170,3 +170,52 @@ func TestTraceRefWithTokenBlocksPasses(t *testing.T) {
 		t.Fatalf("a trace with a block-hash sidecar was rejected:\n%s", p.Error())
 	}
 }
+
+func mooncakeRef() *MooncakeRef {
+	return &MooncakeRef{Data: "traces/sessions.jsonl", SHA256: strRepeat("a", 64), Rows: 8000,
+		Format: MooncakeFull, BlockSize: 64, Speedup: 1}
+}
+
+func TestMooncakeBindingPasses(t *testing.T) {
+	for name, m := range map[string]*MooncakeRef{
+		"open loop":   mooncakeRef(),
+		"delta":       {Data: "t.jsonl", Format: MooncakeDelta, BlockSize: 512, Speedup: 2.5},
+		"concurrency": {Data: "t.jsonl", Format: MooncakeFull, BlockSize: 512, Speedup: 2, Concurrency: 4},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if p := (&Binding{Mooncake: m}).Validate(); !p.OK() {
+				t.Fatalf("valid binding rejected:\n%s", p.Error())
+			}
+		})
+	}
+	if p := (&Binding{Shape: "chatbot", Mooncake: mooncakeRef()}).Validate(); p.OK() {
+		t.Error("a shape and a mooncake trace together were accepted")
+	}
+}
+
+func TestMooncakeRefRejects(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate func(*MooncakeRef)
+	}{
+		{"no data path", func(m *MooncakeRef) { m.Data = "" }},
+		{"bad sha256", func(m *MooncakeRef) { m.SHA256 = "abc" }},
+		{"negative rows", func(m *MooncakeRef) { m.Rows = -1 }},
+		{"no format", func(m *MooncakeRef) { m.Format = "" }},
+		{"unknown format", func(m *MooncakeRef) { m.Format = "mooncake-v2" }},
+		{"zero block size", func(m *MooncakeRef) { m.BlockSize = 0 }},
+		{"zero speedup", func(m *MooncakeRef) { m.Speedup = 0 }},
+		{"negative speedup", func(m *MooncakeRef) { m.Speedup = -1 }},
+		{"non-finite speedup", func(m *MooncakeRef) { m.Speedup = math.Inf(1) }},
+		{"negative concurrency", func(m *MooncakeRef) { m.Concurrency = -1 }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := mooncakeRef()
+			tc.mutate(m)
+			if p := m.Validate(); p.OK() {
+				t.Fatal("expected rejection, got none")
+			}
+		})
+	}
+}

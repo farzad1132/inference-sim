@@ -21,7 +21,7 @@ import (
 // sha256 only, and a reproduction takes it from the command line again (Principle 6).
 
 // bulkFileOptions are the file options whose file is bulk data, held by sha256 only.
-var bulkFileOptions = map[string]bool{"trace-header": true, "trace-data": true, "corpus": true}
+var bulkFileOptions = map[string]bool{"trace-header": true, "trace-data": true, "corpus": true, "mooncake": true}
 
 // resultOptionFiles are the configuration files the command line named, by option name,
 // recorded when the command starts (snapshotResultFlags). Nil before a command runs.

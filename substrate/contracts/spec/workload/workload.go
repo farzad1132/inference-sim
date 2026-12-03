@@ -154,6 +154,42 @@ type Binding struct {
 	// harness-defined arm, where the harness, not a file of arrival times, decides when
 	// each request is sent.
 	Replay *Replay `yaml:"replay,omitempty"`
+
+	// Mooncake references a Mooncake JSONL trace, the format aisim's trace replayer reads:
+	// each row's hash_ids name its prompt's blocks, so requests share the blocks they name.
+	Mooncake *MooncakeRef `yaml:"mooncake,omitempty"`
+}
+
+// MooncakeFormat is how a Mooncake trace's turns build their prompts.
+type MooncakeFormat string
+
+const (
+	// MooncakeFull: each turn's prompt is the blocks its own row names.
+	MooncakeFull MooncakeFormat = "mooncake"
+	// MooncakeDelta: each turn's prompt is the session's earlier prompts and completed
+	// outputs, followed by the blocks its own row names.
+	MooncakeDelta MooncakeFormat = "mooncake-delta"
+)
+
+// MooncakeRef references a Mooncake JSONL trace by path, with the settings its replay used.
+// Like TraceRef it carries no rows.
+type MooncakeRef struct {
+	// Data is the path to the JSONL file.
+	Data string `yaml:"data"`
+	// SHA256 is the optional content digest of the file.
+	SHA256 string `yaml:"sha256,omitempty"`
+	// Rows is the optional count of non-blank rows; zero means unstated.
+	Rows int `yaml:"rows,omitempty"`
+	// Format is mooncake or mooncake-delta.
+	Format MooncakeFormat `yaml:"format"`
+	// BlockSize is the number of prompt tokens one hash id stands for.
+	BlockSize int `yaml:"block_size"`
+	// Speedup divides every first-arrival timestamp and inter-turn delay. A concurrency load
+	// ignores first arrivals but still scales delays.
+	Speedup float64 `yaml:"speedup"`
+	// Concurrency is the number of sessions run at a time; zero sends each session's first
+	// turn at its timestamp (open loop).
+	Concurrency int `yaml:"concurrency,omitempty"`
 }
 
 // TraceRef references a BLIS trace (contracts/spec/trace) by PATH, never by value. A real trace is a
