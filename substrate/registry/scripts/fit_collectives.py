@@ -95,6 +95,7 @@ SKU_TO_CHIP = {
     "gb200": "gb200-nvl72",
     "b200_sxm": "b200",
     "b300_sxm": "b300",
+    "rtx_pro_6000_server": "rtx6000pro-server",
 }
 
 

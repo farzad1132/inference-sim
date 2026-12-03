@@ -81,13 +81,15 @@ DEFAULT_CATALOG = os.environ.get(
 # measuring the engine being predicted.
 PARTS = [("h200_sxm", "h200"), ("h100_sxm", "h100"), ("b200_sxm", "b200"),
          ("b300_sxm", "b300"), ("gb200", "gb200-nvl72"), ("gb300", "gb300"),
-         ("l40s", "l40s"), ("a100_sxm", "a100-sxm")]
+         ("l40s", "l40s"), ("a100_sxm", "a100-sxm"),
+         ("rtx_pro_6000_server", "rtx6000pro-server")]
 SUFFIX = {"bfloat16": "bf16", "fp8": "fp8", "fp8_block": "fp8_block", "nvfp4": "nvfp4"}
 DEVICE = {"h200": "NVIDIA H200", "h100": "NVIDIA H100 80GB HBM3",
           "a100-sxm": "NVIDIA A100-SXM4-80GB",
           "b200": "NVIDIA B200", "b300": "NVIDIA B300",
           "gb200-nvl72": "NVIDIA GB200", "gb300": "NVIDIA GB300",
-          "l40s": "NVIDIA L40S"}
+          "l40s": "NVIDIA L40S",
+          "rtx6000pro-server": "NVIDIA RTX PRO 6000 Blackwell Server Edition"}
 # The vLLM kernel each dtype's fit describes, for the citation. Read off the sweep's
 # own kernel_source column and cross-checked against vLLM's dispatch lists.
 KERNEL = {
@@ -95,6 +97,14 @@ KERNEL = {
     "fp8": "CutlassFP8ScaledMMLinearKernel",
     "fp8_block": "FlashInfer (M<32) / DeepGEMM (M>=32) block-scaled dispatch",
     "nvfp4": "FlashInferCuteDslNvFp4LinearKernel",
+}
+# Parts whose sweep records a different kernel than KERNEL names, read off their
+# kernel_source column.
+KERNEL_BY_CHIP = {
+    "rtx6000pro-server": {
+        "fp8_block": "DeepGemmFp8BlockScaledMMKernel (CutlassFp8BlockScaledMMKernel on 74 rows)",
+        "nvfp4": "FlashInferCutlassNvFp4LinearKernel",
+    },
 }
 
 
@@ -134,7 +144,8 @@ def entry_lines(kind: str, suffix: str, chip: str, scoped: list[str], f: dict) -
     value = f["eps"] if kind == "eps_max" else f["m_half"]
     cite = (f"NVIDIA AISimulate systems/data/{f['sku']}/gemm/{f['coll']}/"
             f"gemm_perf.parquet ({DEVICE[chip]}), {f['rows']:,} {f['dtype']} rows "
-            f"over {f['ms']} token counts, kernel {KERNEL[f['dtype']]}")
+            f"over {f['ms']} token counts, kernel "
+            f"{KERNEL_BY_CHIP.get(chip, {}).get(f['dtype'], KERNEL[f['dtype']])}")
     if kind == "eps_max":
         rat = (f"The fraction of this part's {f['dtype']} peak a large, well-shaped "
                f"matmul asymptotically reaches, on vLLM's own linear kernel rather "

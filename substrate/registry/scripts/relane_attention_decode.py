@@ -53,6 +53,7 @@ DEFAULT_PARTS = [
     ("gb300", "gb300", "vllm/0.25.0"),
     ("l40s", "l40s", "vllm/0.24.0"),
     ("a100_sxm", "a100-sxm", "vllm/0.14.0"),
+    ("rtx_pro_6000_server", "rtx6000pro-server", "vllm/0.32.0"),
 ]
 
 DEVICE = {
@@ -64,7 +65,28 @@ DEVICE = {
     "gb300": "NVIDIA GB300",
     "l40s": "NVIDIA L40S",
     "a100-sxm": "NVIDIA A100-SXM4-80GB",
+    "rtx6000pro-server": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
 }
+# Parts whose fit keeps ONE attention backend and one KV dtype instead of pooling every
+# kernel_source in the sweep. rtx6000pro-server is fitted on the backend its target
+# deployment runs (vLLM 0.32.0, TRITON_ATTN, fp8 KV); its sweep carries three decode and
+# four prefill backends whose latencies differ by up to 5x for one shape.
+LANE = {"rtx6000pro-server": ("vllm_triton_attn", "fp8")}
+
+
+def lane_args(chip: str) -> list[str]:
+    if chip not in LANE:
+        return []
+    lane, kv = LANE[chip]
+    return ["--lane", lane, "--kv-dtype", kv]
+
+
+def lane_note(chip: str) -> str:
+    if chip not in LANE:
+        return ""
+    lane, kv = LANE[chip]
+    return f", {lane} lane with {kv} KV only"
+
 
 POINTS = re.compile(r"# (\d+) full-attention decode points")
 FLOOR = re.compile(r"attention_decode_floor\s+([\d.]+) us")
@@ -78,7 +100,8 @@ def fit(sku: str, chip: str, collection: str, data: str) -> dict | None:
     """Run the committed fitter and parse its output for one part."""
     out = subprocess.run(
         [sys.executable, str(HERE / "fit_attention.py"),
-         str(Path(data) / sku / "attention" / collection), "--chip", chip],
+         str(Path(data) / sku / "attention" / collection), "--chip", chip,
+         *lane_args(chip)],
         capture_output=True, text=True,
     )
     t = out.stdout
@@ -107,7 +130,7 @@ def entry_lines(kind: str, chip: str, f: dict, scoped: list[str] | None = None
     name = f"attention_decode_{kind}"
     cite = (f"NVIDIA AISimulate systems/data/{f['sku']}/attention/{f['coll']}/"
             f"generation_attention_perf.parquet ({DEVICE[chip]}), "
-            f"{f['n']} full-attention points")
+            f"{f['n']} full-attention points{lane_note(chip)}")
     if kind == "floor":
         value = f["floor"]
         units = "us_per_transfer"

@@ -324,6 +324,26 @@ coefficients:
         - {kind: model, cite: "NVIDIA AISimulate systems/data/gb300/attention/vllm/0.25.0/generation_attention_perf.parquet (NVIDIA GB300), 34632 full-attention points", role: primary}
       rationale: >
         6.88 TB/s, which is 0.86 of this part's 8.0 TB/s datasheet bandwidth. Fitted jointly with attention_decode_floor over 34632 points (vllm/0.25.0); geometric error 1.286x. A decode attention kernel does not reach datasheet bandwidth, which is why the cost model carries a measured fraction rather than the peak.
+  - attention_decode_floor:
+      value: 10.0
+      units: us_per_transfer
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/attention/vllm/0.32.0/generation_attention_perf.parquet (NVIDIA RTX PRO 6000 Blackwell Server Edition), 2211 full-attention points, vllm_triton_attn lane with fp8 KV only", role: primary}
+      rationale: >
+        The minimum cost of a decode attention kernel, independent of context. Fitted jointly with attention_decode_rate over 2211 points; the pair takes the geometric error from 8.4x under a pure-KV-read model to 1.213x. Fitted on the vLLM collection (vllm/0.32.0) because BLIS prices vLLM serving.
+  - attention_decode_rate:
+      value: 1469240.0
+      units: bytes_per_us
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/attention/vllm/0.32.0/generation_attention_perf.parquet (NVIDIA RTX PRO 6000 Blackwell Server Edition), 2211 full-attention points, vllm_triton_attn lane with fp8 KV only", role: primary}
+      rationale: >
+        1.47 TB/s, which is 0.92 of this part's 1.597 TB/s datasheet bandwidth. Fitted jointly with attention_decode_floor over 2211 points (vllm/0.32.0); geometric error 1.213x. A decode attention kernel does not reach datasheet bandwidth, which is why the cost model carries a measured fraction rather than the peak.
   - attention_prefill_floor:
       value: 15.5
       units: us_per_transfer
@@ -364,6 +384,26 @@ coefficients:
         - {kind: model, cite: "NVIDIA AISimulate systems/data/gb300/attention/vllm/0.25.0/context_attention_perf.parquet (NVIDIA GB300), 27574 full-attention points", role: primary}
       rationale: >
         The fraction of the dense-GEMM efficiency ramp a prefill attention kernel reaches: 0.38, so it achieves well under what a well-shaped matmul does at the same token count, which is why reusing the ramp unmodified under-predicts. This is a fraction OF THE bf16 ramp this registry carries, so it is only valid against that ramp -- a relane of gemm_eps_max_bf16 changes the denominator and this value must be refitted with it. Fitted jointly with attention_prefill_floor over 27574 points (vllm/0.25.0); geometric error 1.671x.
+  - attention_prefill_floor:
+      value: 10.5
+      units: us_per_transfer
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/attention/vllm/0.32.0/context_attention_perf.parquet (NVIDIA RTX PRO 6000 Blackwell Server Edition), 1513 full-attention points, vllm_triton_attn lane with fp8 KV only", role: primary}
+      rationale: >
+        The minimum cost of a prefill attention kernel, independent of prompt length. A context kernel sets up a causal mask and tiles over a two-dimensional problem where a generation kernel walks one row, so this sits above the decode floor on every part. Fitted jointly with attention_prefill_work_scale over 1513 points on the vLLM lane (vllm/0.32.0); the pair takes the geometric error from 18.2x under a FLOPs-only model to 1.328x.
+  - attention_prefill_work_scale:
+      value: 0.2
+      units: dimensionless
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/attention/vllm/0.32.0/context_attention_perf.parquet (NVIDIA RTX PRO 6000 Blackwell Server Edition), 1513 full-attention points, vllm_triton_attn lane with fp8 KV only", role: primary}
+      rationale: >
+        The fraction of the dense-GEMM efficiency ramp a prefill attention kernel reaches: 0.20, so it achieves well under what a well-shaped matmul does at the same token count, which is why reusing the ramp unmodified under-predicts. This is a fraction OF THE bf16 ramp this registry carries, so it is only valid against that ramp -- a relane of gemm_eps_max_bf16 changes the denominator and this value must be refitted with it. Fitted jointly with attention_prefill_floor over 1513 points (vllm/0.32.0); geometric error 1.328x.
   - attention_decode_floor_swa:
       value: 15.0
       units: us_per_transfer
@@ -520,6 +560,26 @@ coefficients:
       scope: {hardware: [a100-80, a100-sxm]}
       rationale: >
         ASSUMED, not measured: no sweep in the AISimulate tree carries this measurement for a100-sxm -- its attention collections report window_size 0 on every row in all three lanes, so there is nothing to fit rather than nothing fitted yet. DIMENSION (derived). This part's OWN measured attention_decode_rate times the windowed/full ratio of its KERNEL siblings (l40s 0.3095). Ampere carries no windowed fit at all, so no same-generation median exists -- but the ratio clusters by the kernel vLLM dispatches rather than by the die, and that is readable from the sweeps' own kernel_source column: Hopper runs vllm_flash_attn_fa3 at ratio 0.333-0.361, Blackwell runs vllm_flashinfer_flashinfertrtllmapidecode at 0.500-0.595, and L40S falls back to vllm_flash_attn_fa2 at 0.310. a100-sxm runs vllm_flash_attn, the FA2-class path, because Ampere lacks the hardware FA3 requires -- so L40S is its kernel sibling even across generations. Anchoring on a measurement OF THIS PART makes this stronger than any cross-part median. THE WEAKNESS, STATED: there is exactly ONE fa2-class sibling, so the holdout below validates the fa3 and flashinfer groups and cannot test this one -- l40s is necessarily excluded from its own prediction. The ratio across all seven fitted parts spans 0.310 to 0.595, a 1.92x range, and the fa2 figure sits at the BOTTOM of it. That is the conservative end: a lower windowed rate means a longer windowed layer, so this entry over-states windowed latency rather than under-stating it, which is the safe direction for a term whose absence would under-state it by 2x-5.5x. The predictor was chosen by leave-one-part-out holdout over every part this family IS fitted on -- hold a part out, predict it, compare against its measured value -- giving median 1.054x and worst 1.163x over 6 held-out parts. Alternatives were scored and rejected: the global median across all generations reaches 16x on windowed rates, and scaling by the part's datasheet HBM figure is worse than the generation median on every family tested. That is itself the finding -- these coefficients are set by the kernel and the memory architecture rather than by the headline bandwidth number. MAGNITUDE (the caveat). This is an inference, not a measurement of a100-sxm. It is committed because the alternative is worse rather than neutral: an absent coefficient resolves to nothing and the kernel prices a windowed layer with the FULL-attention rate, which on the parts where both are measured is wrong by 2x to 5.5x -- larger than this estimate's holdout error. TO REPLACE THIS WITH A MEASUREMENT: a a100-sxm attention sweep carrying non-zero window_size rows; the fitter already handles the part and needs only the data.
+  - attention_decode_floor_swa:
+      value: 9.5
+      units: us_per_transfer
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/attention/vllm/0.32.0/generation_attention_perf.parquet (NVIDIA RTX PRO 6000 Blackwell Server Edition), 2,207 sliding-window decode points, vllm_triton_attn lane with fp8 KV only", role: primary}
+      rationale: >
+        The minimum cost of a windowed decode kernel, independent of context. Fitted on the vLLM lane (vllm/0.32.0) — the engine BLIS prices, and the lane every GQA and prefill entry in this set already uses, so a model with both kinds no longer sums two engines in one step. Paired with attention_decode_rate_swa over 2,207 windowed points; geometric error 1.358x.
+  - attention_decode_rate_swa:
+      value: 1533120.0
+      units: bytes_per_us
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/attention/vllm/0.32.0/generation_attention_perf.parquet (NVIDIA RTX PRO 6000 Blackwell Server Edition), 2,207 sliding-window decode points, vllm_triton_attn lane with fp8 KV only", role: primary}
+      rationale: >
+        1.53 TB/s, 0.96 of this part's 1.597 TB/s datasheet bandwidth, fitted on one backend, vllm_triton_attn lane with fp8 KV only (vllm/0.32.0, 2,207 points). On this lane the windowed kernel sustains about the same effective bandwidth as the full-attention one, unlike the other parts' pooled fits.
   - attention_decode_floor_mla:
       value: 13.5
       units: us_per_transfer

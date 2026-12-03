@@ -53,7 +53,7 @@ DEFAULT_DATA = os.environ.get(
 # not by choice -- see the module docstring.
 PARTS = [("h200_sxm", "h200"), ("h100_sxm", "h100"), ("b200_sxm", "b200"),
          ("b300_sxm", "b300"), ("gb200", "gb200-nvl72"), ("gb300", "gb300"),
-         ("l40s", "l40s")]
+         ("l40s", "l40s"), ("rtx_pro_6000_server", "rtx6000pro-server")]
 SKEW = "power_law_1.01"
 
 
@@ -230,7 +230,9 @@ def main(argv: list[str]) -> int:
         if chip not in {c for _, c in PARTS}:
             print(f"{chip}: not in PARTS; add it there first", file=sys.stderr)
             return 1
-        if re.search(r"moe_routing_imbalance_median:(?:.|\n)*?hardware: \[[^\]]*\b"
+        # Stay inside one entry: an unbounded match runs on into later entries and
+        # reports a chip present when only its GEMM entries are.
+        if re.search(r"moe_routing_imbalance_median:\n(?:(?!  - ).*\n)*?.*hardware: \[[^\]]*\b"
                      + re.escape(chip) + r"\b", before):
             print(f"{chip}: already present; use the default rewrite path",
                   file=sys.stderr)

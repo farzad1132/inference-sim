@@ -22,7 +22,10 @@ entry and does not have one yet.
 
 Usage:
     python scripts/fit_attention.py <data>/h200_sxm/attention/trtllm/1.3.0rc20 \
-        --chip h200 [--catalog <blis-catalog>]
+        --chip h200 [--catalog <blis-catalog>] [--lane <kernel_source>] [--kv-dtype <dtype>]
+
+--lane and --kv-dtype keep only the rows of one attention backend (kernel_source) and one
+KV-cache dtype. Without them every row is pooled, as the committed fits were made.
 """
 
 from __future__ import annotations
@@ -99,6 +102,15 @@ def main(argv: list[str]) -> int:
         i = args.index("--catalog")
         catalog = Path(args[i + 1])
         args = args[:i] + args[i + 2:]
+    lane = kv_dtype = None
+    if "--lane" in args:
+        i = args.index("--lane")
+        lane = args[i + 1]
+        args = args[:i] + args[i + 2:]
+    if "--kv-dtype" in args:
+        i = args.index("--kv-dtype")
+        kv_dtype = args[i + 1]
+        args = args[:i] + args[i + 2:]
     if len(args) != 1 or chip is None:
         print(__doc__, file=sys.stderr)
         return 2
@@ -109,6 +121,13 @@ def main(argv: list[str]) -> int:
         print(f"no generation_attention_perf.parquet under {base}", file=sys.stderr)
         return 1
     rows = read(path)
+    if lane is not None:
+        rows = [r for r in rows if r.get("kernel_source") == lane]
+    if kv_dtype is not None:
+        rows = [r for r in rows if r.get("kv_cache_dtype") == kv_dtype]
+    if not rows:
+        print(f"no rows for lane={lane} kv_dtype={kv_dtype} under {base}", file=sys.stderr)
+        return 1
 
     facts = yaml.safe_load((catalog / "hardware" / f"{chip}.yaml").read_text())
     peak = facts["BwPeakTBs"] * 1e12
