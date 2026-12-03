@@ -29,7 +29,10 @@ re-fit on one side goes unnoticed on the other.
 
 Usage:
     python scripts/fit_attention_prefill.py [--data <dir>] [--registry <dir>]
-        [--catalog <dir>] [sku:chip ...]
+        [--catalog <dir>] [--lane <kernel_source>] [--kv-dtype <dtype>] [sku:chip ...]
+
+--lane and --kv-dtype keep only the rows of one attention backend (kernel_source) and one
+KV-cache dtype. Without them every row is pooled, as the committed fits were made.
 
 With no SKU arguments every part that has both a context-attention sweep and a bf16 envelope
 in the registry is fitted.
@@ -101,7 +104,8 @@ def envelope(registry: Path) -> dict[str, tuple[float, float]]:
 
 
 def fit(data: Path, catalog: Path, sku: str, chip: str,
-        env: tuple[float, float], collection: str) -> str | None:
+        env: tuple[float, float], collection: str,
+        lane: str | None = None, kv_dtype: str | None = None) -> str | None:
     path = data / sku / "attention" / collection / "context_attention_perf.parquet"
     if not path.exists():
         return f"{chip:14s} no context-attention sweep at {collection}"
@@ -119,6 +123,10 @@ def fit(data: Path, catalog: Path, sku: str, chip: str,
         # windowed rows excluded.
         if (d.get("window_size", [0] * len(d["latency"]))[i] != 0
                 or d["latency"][i] <= 0):
+            continue
+        if lane is not None and d["kernel_source"][i] != lane:
+            continue
+        if kv_dtype is not None and d["kv_cache_dtype"][i] != kv_dtype:
             continue
         b, isl = d["batch_size"][i], d["isl"][i]
         nq, dh = d["num_heads"][i], d["head_dim"][i]
@@ -157,6 +165,10 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--collection", default=DEFAULT_COLLECTION,
                     help="framework/version lane under <sku>/attention/ "
                          f"(default {DEFAULT_COLLECTION!r})")
+    ap.add_argument("--lane", default=None,
+                    help="keep only this kernel_source (default: pool every backend)")
+    ap.add_argument("--kv-dtype", default=None,
+                    help="keep only this kv_cache_dtype (default: pool both)")
     ap.add_argument("parts", nargs="*", metavar="sku:chip")
     args = ap.parse_args(argv[1:])
 
@@ -182,7 +194,7 @@ def main(argv: list[str]) -> int:
             rc = 1
             continue
         print(fit(Path(args.data), Path(args.catalog), sku, chip, env[chip],
-                  args.collection))
+                  args.collection, args.lane, args.kv_dtype))
     return rc
 
 

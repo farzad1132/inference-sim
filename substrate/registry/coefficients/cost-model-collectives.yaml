@@ -8980,7 +8980,728 @@ coefficients:
         - {kind: model, cite: "Extrapolated from this part's own measured (2, 4, 8) floors for alltoall/int8 in cost-model-collectives; holdout-validated against gb200-nvl72, the only part with a measured 16-rank floor", role: primary}
       rationale: >
         ASSUMED: this part's own measured 8-rank transition rate, carried to 16 ranks, for the reason the peak above gives. The kernel treats a missing transition rate as fatal because the two-parameter form understates a collective by up to 3.8x in the message range a forward pass produces, so a bounded figure with a stated direction is better than absence.
-# 792 entries generated.
+  # --- rtx6000pro-server (rtx_pro_6000_server) ---
+  - collective_floor_all_reduce_fp16_2rank_rtx6000pro_server:
+      value: 4.953
+      units: us_per_transfer
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/vllm/0.32.0/custom_allreduce_perf.parquet (vLLM 0.32.0 custom all-reduce, CUDA-graph lane, NVIDIA RTX6000PRO-SERVER), 23 messages at 2 ranks", role: primary}
+      rationale: >
+        Minimum latency over the 6 messages at or below 4 KiB, where latency is independent of size. Fitted on vLLM's OWN custom all-reduce rather than NCCL: vLLM does not call NCCL for a tensor-parallel all-reduce its custom kernel can serve. The CUDA-graph lane is the one a decode step runs in. Three-parameter geometric error 1.046x.
+  - collective_peak_rate_all_reduce_fp16_2rank_rtx6000pro_server:
+      value: 19561.9
+      units: bytes_per_us
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/vllm/0.32.0/custom_allreduce_perf.parquet (vLLM 0.32.0 custom all-reduce, CUDA-graph lane, NVIDIA RTX6000PRO-SERVER), 23 messages at 2 ranks", role: primary}
+      rationale: >
+        Maximum message_size/latency over the 23-point sweep, an order statistic rather than a curve fit. A ceiling on throughput; the transition rate below is what prices a forward pass.
+  - collective_transition_rate_all_reduce_fp16_2rank_rtx6000pro_server:
+      value: 18750.0
+      units: bytes_per_us
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/vllm/0.32.0/custom_allreduce_perf.parquet (vLLM 0.32.0 custom all-reduce, CUDA-graph lane, NVIDIA RTX6000PRO-SERVER), 23 messages at 2 ranks", role: primary}
+      rationale: >
+        The rate in the transition region a forward pass's messages actually land in, fitted by grid search against the three-parameter form the kernel evaluates: max(floor + size/rate, size/peak). Geometric error 1.046x against 1.148x for the two-parameter form.
+  - collective_floor_all_reduce_fp16_4rank_rtx6000pro_server:
+      value: 12.614
+      units: us_per_transfer
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/vllm/0.32.0/custom_allreduce_perf.parquet (vLLM 0.32.0 custom all-reduce, CUDA-graph lane, NVIDIA RTX6000PRO-SERVER), 23 messages at 4 ranks", role: primary}
+      rationale: >
+        Minimum latency over the 6 messages at or below 4 KiB, where latency is independent of size. Fitted on vLLM's OWN custom all-reduce rather than NCCL: vLLM does not call NCCL for a tensor-parallel all-reduce its custom kernel can serve. The CUDA-graph lane is the one a decode step runs in. Three-parameter geometric error 1.108x.
+  - collective_peak_rate_all_reduce_fp16_4rank_rtx6000pro_server:
+      value: 10166.2
+      units: bytes_per_us
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/vllm/0.32.0/custom_allreduce_perf.parquet (vLLM 0.32.0 custom all-reduce, CUDA-graph lane, NVIDIA RTX6000PRO-SERVER), 23 messages at 4 ranks", role: primary}
+      rationale: >
+        Maximum message_size/latency over the 23-point sweep, an order statistic rather than a curve fit. A ceiling on throughput; the transition rate below is what prices a forward pass.
+  - collective_transition_rate_all_reduce_fp16_4rank_rtx6000pro_server:
+      value: 9750.0
+      units: bytes_per_us
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/vllm/0.32.0/custom_allreduce_perf.parquet (vLLM 0.32.0 custom all-reduce, CUDA-graph lane, NVIDIA RTX6000PRO-SERVER), 23 messages at 4 ranks", role: primary}
+      rationale: >
+        The rate in the transition region a forward pass's messages actually land in, fitted by grid search against the three-parameter form the kernel evaluates: max(floor + size/rate, size/peak). Geometric error 1.108x against 1.247x for the two-parameter form.
+  - collective_floor_all_reduce_fp16_8rank_rtx6000pro_server:
+      value: 23.482
+      units: us_per_transfer
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/vllm/0.32.0/custom_allreduce_perf.parquet (vLLM 0.32.0 custom all-reduce, CUDA-graph lane, NVIDIA RTX6000PRO-SERVER), 23 messages at 8 ranks", role: primary}
+      rationale: >
+        Minimum latency over the 6 messages at or below 4 KiB, where latency is independent of size. Fitted on vLLM's OWN custom all-reduce rather than NCCL: vLLM does not call NCCL for a tensor-parallel all-reduce its custom kernel can serve. The CUDA-graph lane is the one a decode step runs in. Three-parameter geometric error 1.161x.
+  - collective_peak_rate_all_reduce_fp16_8rank_rtx6000pro_server:
+      value: 6888.8
+      units: bytes_per_us
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/vllm/0.32.0/custom_allreduce_perf.parquet (vLLM 0.32.0 custom all-reduce, CUDA-graph lane, NVIDIA RTX6000PRO-SERVER), 23 messages at 8 ranks", role: primary}
+      rationale: >
+        Maximum message_size/latency over the 23-point sweep, an order statistic rather than a curve fit. A ceiling on throughput; the transition rate below is what prices a forward pass.
+  - collective_transition_rate_all_reduce_fp16_8rank_rtx6000pro_server:
+      value: 6750.0
+      units: bytes_per_us
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/vllm/0.32.0/custom_allreduce_perf.parquet (vLLM 0.32.0 custom all-reduce, CUDA-graph lane, NVIDIA RTX6000PRO-SERVER), 23 messages at 8 ranks", role: primary}
+      rationale: >
+        The rate in the transition region a forward pass's messages actually land in, fitted by grid search against the three-parameter form the kernel evaluates: max(floor + size/rate, size/peak). Geometric error 1.161x against 1.291x for the two-parameter form.
+  - collective_floor_all_reduce_int8_2rank_rtx6000pro_server:
+      value: 4.953
+      units: us_per_transfer
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/vllm/0.32.0/custom_allreduce_perf.parquet (vLLM 0.32.0 custom all-reduce, CUDA-graph lane, NVIDIA RTX6000PRO-SERVER), 23 messages at 2 ranks", role: primary}
+      rationale: >
+        Minimum latency over the 6 messages at or below 4 KiB, where latency is independent of size. Fitted on vLLM's OWN custom all-reduce rather than NCCL: vLLM does not call NCCL for a tensor-parallel all-reduce its custom kernel can serve. The CUDA-graph lane is the one a decode step runs in. Three-parameter geometric error 1.046x. The sweep measures a two-byte (bfloat16) payload only, so this int8 entry carries the same figure: no int8 custom-all-reduce measurement exists on any part, and an int8 all-reduce still moves through the same one-shot kernel. That is a stated equivalence, not a measurement of int8.
+  - collective_peak_rate_all_reduce_int8_2rank_rtx6000pro_server:
+      value: 19561.9
+      units: bytes_per_us
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/vllm/0.32.0/custom_allreduce_perf.parquet (vLLM 0.32.0 custom all-reduce, CUDA-graph lane, NVIDIA RTX6000PRO-SERVER), 23 messages at 2 ranks", role: primary}
+      rationale: >
+        Maximum message_size/latency over the 23-point sweep, an order statistic rather than a curve fit. A ceiling on throughput; the transition rate below is what prices a forward pass. The sweep measures a two-byte (bfloat16) payload only, so this int8 entry carries the same figure: no int8 custom-all-reduce measurement exists on any part, and an int8 all-reduce still moves through the same one-shot kernel. That is a stated equivalence, not a measurement of int8.
+  - collective_transition_rate_all_reduce_int8_2rank_rtx6000pro_server:
+      value: 18750.0
+      units: bytes_per_us
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/vllm/0.32.0/custom_allreduce_perf.parquet (vLLM 0.32.0 custom all-reduce, CUDA-graph lane, NVIDIA RTX6000PRO-SERVER), 23 messages at 2 ranks", role: primary}
+      rationale: >
+        The rate in the transition region a forward pass's messages actually land in, fitted by grid search against the three-parameter form the kernel evaluates: max(floor + size/rate, size/peak). Geometric error 1.046x against 1.148x for the two-parameter form. The sweep measures a two-byte (bfloat16) payload only, so this int8 entry carries the same figure: no int8 custom-all-reduce measurement exists on any part, and an int8 all-reduce still moves through the same one-shot kernel. That is a stated equivalence, not a measurement of int8.
+  - collective_floor_all_reduce_int8_4rank_rtx6000pro_server:
+      value: 12.614
+      units: us_per_transfer
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/vllm/0.32.0/custom_allreduce_perf.parquet (vLLM 0.32.0 custom all-reduce, CUDA-graph lane, NVIDIA RTX6000PRO-SERVER), 23 messages at 4 ranks", role: primary}
+      rationale: >
+        Minimum latency over the 6 messages at or below 4 KiB, where latency is independent of size. Fitted on vLLM's OWN custom all-reduce rather than NCCL: vLLM does not call NCCL for a tensor-parallel all-reduce its custom kernel can serve. The CUDA-graph lane is the one a decode step runs in. Three-parameter geometric error 1.108x. The sweep measures a two-byte (bfloat16) payload only, so this int8 entry carries the same figure: no int8 custom-all-reduce measurement exists on any part, and an int8 all-reduce still moves through the same one-shot kernel. That is a stated equivalence, not a measurement of int8.
+  - collective_peak_rate_all_reduce_int8_4rank_rtx6000pro_server:
+      value: 10166.2
+      units: bytes_per_us
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/vllm/0.32.0/custom_allreduce_perf.parquet (vLLM 0.32.0 custom all-reduce, CUDA-graph lane, NVIDIA RTX6000PRO-SERVER), 23 messages at 4 ranks", role: primary}
+      rationale: >
+        Maximum message_size/latency over the 23-point sweep, an order statistic rather than a curve fit. A ceiling on throughput; the transition rate below is what prices a forward pass. The sweep measures a two-byte (bfloat16) payload only, so this int8 entry carries the same figure: no int8 custom-all-reduce measurement exists on any part, and an int8 all-reduce still moves through the same one-shot kernel. That is a stated equivalence, not a measurement of int8.
+  - collective_transition_rate_all_reduce_int8_4rank_rtx6000pro_server:
+      value: 9750.0
+      units: bytes_per_us
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/vllm/0.32.0/custom_allreduce_perf.parquet (vLLM 0.32.0 custom all-reduce, CUDA-graph lane, NVIDIA RTX6000PRO-SERVER), 23 messages at 4 ranks", role: primary}
+      rationale: >
+        The rate in the transition region a forward pass's messages actually land in, fitted by grid search against the three-parameter form the kernel evaluates: max(floor + size/rate, size/peak). Geometric error 1.108x against 1.247x for the two-parameter form. The sweep measures a two-byte (bfloat16) payload only, so this int8 entry carries the same figure: no int8 custom-all-reduce measurement exists on any part, and an int8 all-reduce still moves through the same one-shot kernel. That is a stated equivalence, not a measurement of int8.
+  - collective_floor_all_reduce_int8_8rank_rtx6000pro_server:
+      value: 23.482
+      units: us_per_transfer
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/vllm/0.32.0/custom_allreduce_perf.parquet (vLLM 0.32.0 custom all-reduce, CUDA-graph lane, NVIDIA RTX6000PRO-SERVER), 23 messages at 8 ranks", role: primary}
+      rationale: >
+        Minimum latency over the 6 messages at or below 4 KiB, where latency is independent of size. Fitted on vLLM's OWN custom all-reduce rather than NCCL: vLLM does not call NCCL for a tensor-parallel all-reduce its custom kernel can serve. The CUDA-graph lane is the one a decode step runs in. Three-parameter geometric error 1.161x. The sweep measures a two-byte (bfloat16) payload only, so this int8 entry carries the same figure: no int8 custom-all-reduce measurement exists on any part, and an int8 all-reduce still moves through the same one-shot kernel. That is a stated equivalence, not a measurement of int8.
+  - collective_peak_rate_all_reduce_int8_8rank_rtx6000pro_server:
+      value: 6888.8
+      units: bytes_per_us
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/vllm/0.32.0/custom_allreduce_perf.parquet (vLLM 0.32.0 custom all-reduce, CUDA-graph lane, NVIDIA RTX6000PRO-SERVER), 23 messages at 8 ranks", role: primary}
+      rationale: >
+        Maximum message_size/latency over the 23-point sweep, an order statistic rather than a curve fit. A ceiling on throughput; the transition rate below is what prices a forward pass. The sweep measures a two-byte (bfloat16) payload only, so this int8 entry carries the same figure: no int8 custom-all-reduce measurement exists on any part, and an int8 all-reduce still moves through the same one-shot kernel. That is a stated equivalence, not a measurement of int8.
+  - collective_transition_rate_all_reduce_int8_8rank_rtx6000pro_server:
+      value: 6750.0
+      units: bytes_per_us
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/vllm/0.32.0/custom_allreduce_perf.parquet (vLLM 0.32.0 custom all-reduce, CUDA-graph lane, NVIDIA RTX6000PRO-SERVER), 23 messages at 8 ranks", role: primary}
+      rationale: >
+        The rate in the transition region a forward pass's messages actually land in, fitted by grid search against the three-parameter form the kernel evaluates: max(floor + size/rate, size/peak). Geometric error 1.161x against 1.291x for the two-parameter form. The sweep measures a two-byte (bfloat16) payload only, so this int8 entry carries the same figure: no int8 custom-all-reduce measurement exists on any part, and an int8 all-reduce still moves through the same one-shot kernel. That is a stated equivalence, not a measurement of int8.
+  - collective_floor_all_gather_fp16_2rank_rtx6000pro_server:
+      value: 5.88
+      units: us_per_transfer
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, all_gather, half, 2 ranks, 21 messages", role: primary}
+      rationale: >
+        Minimum latency over the 5 messages at or below 4 KiB, where latency does not depend on size. An order statistic rather than a fit: a floor is a lower bound on achievable latency, so a high outlier must not raise it. NCCL is vLLM's own path for all_gather -- CustomAllreduce implements all-reduce only.
+  - collective_peak_rate_all_gather_fp16_2rank_rtx6000pro_server:
+      value: 32319.8
+      units: bytes_per_us
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, all_gather, half, 2 ranks, 21 messages", role: primary}
+      rationale: >
+        Maximum message_size/latency over 21 points, an order statistic. A ceiling; the transition rate prices a step.
+  - collective_transition_rate_all_gather_fp16_2rank_rtx6000pro_server:
+      value: 31000.0
+      units: bytes_per_us
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, all_gather, half, 2 ranks, 21 messages", role: primary}
+      rationale: >
+        Fitted by grid search against the three-parameter form the kernel evaluates. Geometric error 1.110x.
+  - collective_floor_all_gather_fp16_4rank_rtx6000pro_server:
+      value: 9.18
+      units: us_per_transfer
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, all_gather, half, 4 ranks, 21 messages", role: primary}
+      rationale: >
+        Minimum latency over the 5 messages at or below 4 KiB, where latency does not depend on size. An order statistic rather than a fit: a floor is a lower bound on achievable latency, so a high outlier must not raise it. NCCL is vLLM's own path for all_gather -- CustomAllreduce implements all-reduce only.
+  - collective_peak_rate_all_gather_fp16_4rank_rtx6000pro_server:
+      value: 15699.6
+      units: bytes_per_us
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, all_gather, half, 4 ranks, 21 messages", role: primary}
+      rationale: >
+        Maximum message_size/latency over 21 points, an order statistic. A ceiling; the transition rate prices a step.
+  - collective_transition_rate_all_gather_fp16_4rank_rtx6000pro_server:
+      value: 15500.0
+      units: bytes_per_us
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, all_gather, half, 4 ranks, 21 messages", role: primary}
+      rationale: >
+        Fitted by grid search against the three-parameter form the kernel evaluates. Geometric error 1.082x.
+  - collective_floor_all_gather_fp16_8rank_rtx6000pro_server:
+      value: 14.22
+      units: us_per_transfer
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, all_gather, half, 8 ranks, 21 messages", role: primary}
+      rationale: >
+        Minimum latency over the 5 messages at or below 4 KiB, where latency does not depend on size. An order statistic rather than a fit: a floor is a lower bound on achievable latency, so a high outlier must not raise it. NCCL is vLLM's own path for all_gather -- CustomAllreduce implements all-reduce only.
+  - collective_peak_rate_all_gather_fp16_8rank_rtx6000pro_server:
+      value: 13155.2
+      units: bytes_per_us
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, all_gather, half, 8 ranks, 21 messages", role: primary}
+      rationale: >
+        Maximum message_size/latency over 21 points, an order statistic. A ceiling; the transition rate prices a step.
+  - collective_transition_rate_all_gather_fp16_8rank_rtx6000pro_server:
+      value: 13000.0
+      units: bytes_per_us
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, all_gather, half, 8 ranks, 21 messages", role: primary}
+      rationale: >
+        Fitted by grid search against the three-parameter form the kernel evaluates. Geometric error 1.166x.
+  - collective_floor_all_gather_int8_2rank_rtx6000pro_server:
+      value: 5.21
+      units: us_per_transfer
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, all_gather, int8, 2 ranks, 21 messages", role: primary}
+      rationale: >
+        Minimum latency over the 4 messages at or below 4 KiB, where latency does not depend on size. An order statistic rather than a fit: a floor is a lower bound on achievable latency, so a high outlier must not raise it. NCCL is vLLM's own path for all_gather -- CustomAllreduce implements all-reduce only.
+  - collective_peak_rate_all_gather_int8_2rank_rtx6000pro_server:
+      value: 64947.6
+      units: bytes_per_us
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, all_gather, int8, 2 ranks, 21 messages", role: primary}
+      rationale: >
+        Maximum message_size/latency over 21 points, an order statistic. A ceiling; the transition rate prices a step.
+  - collective_transition_rate_all_gather_int8_2rank_rtx6000pro_server:
+      value: 61750.0
+      units: bytes_per_us
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, all_gather, int8, 2 ranks, 21 messages", role: primary}
+      rationale: >
+        Fitted by grid search against the three-parameter form the kernel evaluates. Geometric error 1.149x.
+  - collective_floor_all_gather_int8_4rank_rtx6000pro_server:
+      value: 9.13
+      units: us_per_transfer
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, all_gather, int8, 4 ranks, 21 messages", role: primary}
+      rationale: >
+        Minimum latency over the 4 messages at or below 4 KiB, where latency does not depend on size. An order statistic rather than a fit: a floor is a lower bound on achievable latency, so a high outlier must not raise it. NCCL is vLLM's own path for all_gather -- CustomAllreduce implements all-reduce only.
+  - collective_peak_rate_all_gather_int8_4rank_rtx6000pro_server:
+      value: 31512.4
+      units: bytes_per_us
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, all_gather, int8, 4 ranks, 21 messages", role: primary}
+      rationale: >
+        Maximum message_size/latency over 21 points, an order statistic. A ceiling; the transition rate prices a step.
+  - collective_transition_rate_all_gather_int8_4rank_rtx6000pro_server:
+      value: 31250.0
+      units: bytes_per_us
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, all_gather, int8, 4 ranks, 21 messages", role: primary}
+      rationale: >
+        Fitted by grid search against the three-parameter form the kernel evaluates. Geometric error 1.085x.
+  - collective_floor_all_gather_int8_8rank_rtx6000pro_server:
+      value: 14.41
+      units: us_per_transfer
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, all_gather, int8, 8 ranks, 21 messages", role: primary}
+      rationale: >
+        Minimum latency over the 4 messages at or below 4 KiB, where latency does not depend on size. An order statistic rather than a fit: a floor is a lower bound on achievable latency, so a high outlier must not raise it. NCCL is vLLM's own path for all_gather -- CustomAllreduce implements all-reduce only.
+  - collective_peak_rate_all_gather_int8_8rank_rtx6000pro_server:
+      value: 26555.3
+      units: bytes_per_us
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, all_gather, int8, 8 ranks, 21 messages", role: primary}
+      rationale: >
+        Maximum message_size/latency over 21 points, an order statistic. A ceiling; the transition rate prices a step.
+  - collective_transition_rate_all_gather_int8_8rank_rtx6000pro_server:
+      value: 26250.0
+      units: bytes_per_us
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, all_gather, int8, 8 ranks, 21 messages", role: primary}
+      rationale: >
+        Fitted by grid search against the three-parameter form the kernel evaluates. Geometric error 1.207x.
+  - collective_floor_reduce_scatter_fp16_2rank_rtx6000pro_server:
+      value: 5.09
+      units: us_per_transfer
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, reduce_scatter, half, 2 ranks, 21 messages", role: primary}
+      rationale: >
+        Minimum latency over the 5 messages at or below 4 KiB, where latency does not depend on size. An order statistic rather than a fit: a floor is a lower bound on achievable latency, so a high outlier must not raise it. NCCL is vLLM's own path for reduce_scatter -- CustomAllreduce implements all-reduce only.
+  - collective_peak_rate_reduce_scatter_fp16_2rank_rtx6000pro_server:
+      value: 33674.6
+      units: bytes_per_us
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, reduce_scatter, half, 2 ranks, 21 messages", role: primary}
+      rationale: >
+        Maximum message_size/latency over 21 points, an order statistic. A ceiling; the transition rate prices a step.
+  - collective_transition_rate_reduce_scatter_fp16_2rank_rtx6000pro_server:
+      value: 29000.0
+      units: bytes_per_us
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, reduce_scatter, half, 2 ranks, 21 messages", role: primary}
+      rationale: >
+        Fitted by grid search against the three-parameter form the kernel evaluates. Geometric error 1.150x.
+  - collective_floor_reduce_scatter_fp16_4rank_rtx6000pro_server:
+      value: 9.44
+      units: us_per_transfer
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, reduce_scatter, half, 4 ranks, 21 messages", role: primary}
+      rationale: >
+        Minimum latency over the 5 messages at or below 4 KiB, where latency does not depend on size. An order statistic rather than a fit: a floor is a lower bound on achievable latency, so a high outlier must not raise it. NCCL is vLLM's own path for reduce_scatter -- CustomAllreduce implements all-reduce only.
+  - collective_peak_rate_reduce_scatter_fp16_4rank_rtx6000pro_server:
+      value: 15862.9
+      units: bytes_per_us
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, reduce_scatter, half, 4 ranks, 21 messages", role: primary}
+      rationale: >
+        Maximum message_size/latency over 21 points, an order statistic. A ceiling; the transition rate prices a step.
+  - collective_transition_rate_reduce_scatter_fp16_4rank_rtx6000pro_server:
+      value: 15500.0
+      units: bytes_per_us
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, reduce_scatter, half, 4 ranks, 21 messages", role: primary}
+      rationale: >
+        Fitted by grid search against the three-parameter form the kernel evaluates. Geometric error 1.076x.
+  - collective_floor_reduce_scatter_fp16_8rank_rtx6000pro_server:
+      value: 14.73
+      units: us_per_transfer
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, reduce_scatter, half, 8 ranks, 21 messages", role: primary}
+      rationale: >
+        Minimum latency over the 5 messages at or below 4 KiB, where latency does not depend on size. An order statistic rather than a fit: a floor is a lower bound on achievable latency, so a high outlier must not raise it. NCCL is vLLM's own path for reduce_scatter -- CustomAllreduce implements all-reduce only.
+  - collective_peak_rate_reduce_scatter_fp16_8rank_rtx6000pro_server:
+      value: 13457.4
+      units: bytes_per_us
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, reduce_scatter, half, 8 ranks, 21 messages", role: primary}
+      rationale: >
+        Maximum message_size/latency over 21 points, an order statistic. A ceiling; the transition rate prices a step.
+  - collective_transition_rate_reduce_scatter_fp16_8rank_rtx6000pro_server:
+      value: 13000.0
+      units: bytes_per_us
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, reduce_scatter, half, 8 ranks, 21 messages", role: primary}
+      rationale: >
+        Fitted by grid search against the three-parameter form the kernel evaluates. Geometric error 1.158x.
+  - collective_floor_reduce_scatter_int8_2rank_rtx6000pro_server:
+      value: 5.08
+      units: us_per_transfer
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, reduce_scatter, int8, 2 ranks, 21 messages", role: primary}
+      rationale: >
+        Minimum latency over the 4 messages at or below 4 KiB, where latency does not depend on size. An order statistic rather than a fit: a floor is a lower bound on achievable latency, so a high outlier must not raise it. NCCL is vLLM's own path for reduce_scatter -- CustomAllreduce implements all-reduce only.
+  - collective_peak_rate_reduce_scatter_int8_2rank_rtx6000pro_server:
+      value: 68160.8
+      units: bytes_per_us
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, reduce_scatter, int8, 2 ranks, 21 messages", role: primary}
+      rationale: >
+        Maximum message_size/latency over 21 points, an order statistic. A ceiling; the transition rate prices a step.
+  - collective_transition_rate_reduce_scatter_int8_2rank_rtx6000pro_server:
+      value: 57750.0
+      units: bytes_per_us
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, reduce_scatter, int8, 2 ranks, 21 messages", role: primary}
+      rationale: >
+        Fitted by grid search against the three-parameter form the kernel evaluates. Geometric error 1.155x.
+  - collective_floor_reduce_scatter_int8_4rank_rtx6000pro_server:
+      value: 9.6
+      units: us_per_transfer
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, reduce_scatter, int8, 4 ranks, 21 messages", role: primary}
+      rationale: >
+        Minimum latency over the 4 messages at or below 4 KiB, where latency does not depend on size. An order statistic rather than a fit: a floor is a lower bound on achievable latency, so a high outlier must not raise it. NCCL is vLLM's own path for reduce_scatter -- CustomAllreduce implements all-reduce only.
+  - collective_peak_rate_reduce_scatter_int8_4rank_rtx6000pro_server:
+      value: 30684.3
+      units: bytes_per_us
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, reduce_scatter, int8, 4 ranks, 21 messages", role: primary}
+      rationale: >
+        Maximum message_size/latency over 21 points, an order statistic. A ceiling; the transition rate prices a step.
+  - collective_transition_rate_reduce_scatter_int8_4rank_rtx6000pro_server:
+      value: 29500.0
+      units: bytes_per_us
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, reduce_scatter, int8, 4 ranks, 21 messages", role: primary}
+      rationale: >
+        Fitted by grid search against the three-parameter form the kernel evaluates. Geometric error 1.125x.
+  - collective_floor_reduce_scatter_int8_8rank_rtx6000pro_server:
+      value: 15.24
+      units: us_per_transfer
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, reduce_scatter, int8, 8 ranks, 21 messages", role: primary}
+      rationale: >
+        Minimum latency over the 4 messages at or below 4 KiB, where latency does not depend on size. An order statistic rather than a fit: a floor is a lower bound on achievable latency, so a high outlier must not raise it. NCCL is vLLM's own path for reduce_scatter -- CustomAllreduce implements all-reduce only.
+  - collective_peak_rate_reduce_scatter_int8_8rank_rtx6000pro_server:
+      value: 22066.8
+      units: bytes_per_us
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, reduce_scatter, int8, 8 ranks, 21 messages", role: primary}
+      rationale: >
+        Maximum message_size/latency over 21 points, an order statistic. A ceiling; the transition rate prices a step.
+  - collective_transition_rate_reduce_scatter_int8_8rank_rtx6000pro_server:
+      value: 21000.0
+      units: bytes_per_us
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, reduce_scatter, int8, 8 ranks, 21 messages", role: primary}
+      rationale: >
+        Fitted by grid search against the three-parameter form the kernel evaluates. Geometric error 1.160x.
+  - collective_floor_alltoall_fp16_2rank_rtx6000pro_server:
+      value: 6.22
+      units: us_per_transfer
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, alltoall, half, 2 ranks, 21 messages", role: primary}
+      rationale: >
+        Minimum latency over the 5 messages at or below 4 KiB, where latency does not depend on size. An order statistic rather than a fit: a floor is a lower bound on achievable latency, so a high outlier must not raise it. NCCL is vLLM's own path for alltoall -- CustomAllreduce implements all-reduce only.
+  - collective_peak_rate_alltoall_fp16_2rank_rtx6000pro_server:
+      value: 26127.9
+      units: bytes_per_us
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, alltoall, half, 2 ranks, 21 messages", role: primary}
+      rationale: >
+        Maximum message_size/latency over 21 points, an order statistic. A ceiling; the transition rate prices a step.
+  - collective_transition_rate_alltoall_fp16_2rank_rtx6000pro_server:
+      value: 25750.0
+      units: bytes_per_us
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, alltoall, half, 2 ranks, 21 messages", role: primary}
+      rationale: >
+        Fitted by grid search against the three-parameter form the kernel evaluates. Geometric error 1.092x.
+  - collective_floor_alltoall_fp16_4rank_rtx6000pro_server:
+      value: 8.15
+      units: us_per_transfer
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, alltoall, half, 4 ranks, 21 messages", role: primary}
+      rationale: >
+        Minimum latency over the 5 messages at or below 4 KiB, where latency does not depend on size. An order statistic rather than a fit: a floor is a lower bound on achievable latency, so a high outlier must not raise it. NCCL is vLLM's own path for alltoall -- CustomAllreduce implements all-reduce only.
+  - collective_peak_rate_alltoall_fp16_4rank_rtx6000pro_server:
+      value: 16171.7
+      units: bytes_per_us
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, alltoall, half, 4 ranks, 21 messages", role: primary}
+      rationale: >
+        Maximum message_size/latency over 21 points, an order statistic. A ceiling; the transition rate prices a step.
+  - collective_transition_rate_alltoall_fp16_4rank_rtx6000pro_server:
+      value: 15000.0
+      units: bytes_per_us
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, alltoall, half, 4 ranks, 21 messages", role: primary}
+      rationale: >
+        Fitted by grid search against the three-parameter form the kernel evaluates. Geometric error 1.123x.
+  - collective_floor_alltoall_fp16_8rank_rtx6000pro_server:
+      value: 9.5
+      units: us_per_transfer
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, alltoall, half, 8 ranks, 21 messages", role: primary}
+      rationale: >
+        Minimum latency over the 5 messages at or below 4 KiB, where latency does not depend on size. An order statistic rather than a fit: a floor is a lower bound on achievable latency, so a high outlier must not raise it. NCCL is vLLM's own path for alltoall -- CustomAllreduce implements all-reduce only.
+  - collective_peak_rate_alltoall_fp16_8rank_rtx6000pro_server:
+      value: 10525.8
+      units: bytes_per_us
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, alltoall, half, 8 ranks, 21 messages", role: primary}
+      rationale: >
+        Maximum message_size/latency over 21 points, an order statistic. A ceiling; the transition rate prices a step.
+  - collective_transition_rate_alltoall_fp16_8rank_rtx6000pro_server:
+      value: 8500.0
+      units: bytes_per_us
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, alltoall, half, 8 ranks, 21 messages", role: primary}
+      rationale: >
+        Fitted by grid search against the three-parameter form the kernel evaluates. Geometric error 1.229x.
+  - collective_floor_alltoall_int8_2rank_rtx6000pro_server:
+      value: 6.25
+      units: us_per_transfer
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, alltoall, int8, 2 ranks, 21 messages", role: primary}
+      rationale: >
+        Minimum latency over the 4 messages at or below 4 KiB, where latency does not depend on size. An order statistic rather than a fit: a floor is a lower bound on achievable latency, so a high outlier must not raise it. NCCL is vLLM's own path for alltoall -- CustomAllreduce implements all-reduce only.
+  - collective_peak_rate_alltoall_int8_2rank_rtx6000pro_server:
+      value: 52076.1
+      units: bytes_per_us
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, alltoall, int8, 2 ranks, 21 messages", role: primary}
+      rationale: >
+        Maximum message_size/latency over 21 points, an order statistic. A ceiling; the transition rate prices a step.
+  - collective_transition_rate_alltoall_int8_2rank_rtx6000pro_server:
+      value: 51250.0
+      units: bytes_per_us
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, alltoall, int8, 2 ranks, 21 messages", role: primary}
+      rationale: >
+        Fitted by grid search against the three-parameter form the kernel evaluates. Geometric error 1.091x.
+  - collective_floor_alltoall_int8_4rank_rtx6000pro_server:
+      value: 8.29
+      units: us_per_transfer
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, alltoall, int8, 4 ranks, 21 messages", role: primary}
+      rationale: >
+        Minimum latency over the 4 messages at or below 4 KiB, where latency does not depend on size. An order statistic rather than a fit: a floor is a lower bound on achievable latency, so a high outlier must not raise it. NCCL is vLLM's own path for alltoall -- CustomAllreduce implements all-reduce only.
+  - collective_peak_rate_alltoall_int8_4rank_rtx6000pro_server:
+      value: 32342.2
+      units: bytes_per_us
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, alltoall, int8, 4 ranks, 21 messages", role: primary}
+      rationale: >
+        Maximum message_size/latency over 21 points, an order statistic. A ceiling; the transition rate prices a step.
+  - collective_transition_rate_alltoall_int8_4rank_rtx6000pro_server:
+      value: 29750.0
+      units: bytes_per_us
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, alltoall, int8, 4 ranks, 21 messages", role: primary}
+      rationale: >
+        Fitted by grid search against the three-parameter form the kernel evaluates. Geometric error 1.118x.
+  - collective_floor_alltoall_int8_8rank_rtx6000pro_server:
+      value: 9.38
+      units: us_per_transfer
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, alltoall, int8, 8 ranks, 21 messages", role: primary}
+      rationale: >
+        Minimum latency over the 4 messages at or below 4 KiB, where latency does not depend on size. An order statistic rather than a fit: a floor is a lower bound on achievable latency, so a high outlier must not raise it. NCCL is vLLM's own path for alltoall -- CustomAllreduce implements all-reduce only.
+  - collective_peak_rate_alltoall_int8_8rank_rtx6000pro_server:
+      value: 21035.2
+      units: bytes_per_us
+      method: measured
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, alltoall, int8, 8 ranks, 21 messages", role: primary}
+      rationale: >
+        Maximum message_size/latency over 21 points, an order statistic. A ceiling; the transition rate prices a step.
+  - collective_transition_rate_alltoall_int8_8rank_rtx6000pro_server:
+      value: 16750.0
+      units: bytes_per_us
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/comm/nccl/ (version column: 2.29.2) nccl_perf.parquet, alltoall, int8, 8 ranks, 21 messages", role: primary}
+      rationale: >
+        Fitted by grid search against the three-parameter form the kernel evaluates. Geometric error 1.200x.
+# 864 entries generated.
 
   - collective_floor_all_gather_fp16_2rank_a100_80:
       value: 8.98

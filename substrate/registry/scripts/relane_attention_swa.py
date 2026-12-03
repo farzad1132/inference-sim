@@ -57,6 +57,7 @@ DEFAULT_PARTS = [
     ("gb200", "gb200-nvl72", DEFAULT_COLLECTION),
     ("gb300", "gb300", DEFAULT_COLLECTION),
     ("l40s", "l40s", "vllm/0.24.0"),
+    ("rtx_pro_6000_server", "rtx6000pro-server", "vllm/0.32.0"),
 ]
 
 DEVICE = {
@@ -67,7 +68,25 @@ DEVICE = {
     "gb200-nvl72": "NVIDIA GB200",
     "gb300": "NVIDIA GB300",
     "l40s": "NVIDIA L40S",
+    "rtx6000pro-server": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
 }
+
+# Parts fitted on ONE attention backend and one KV dtype; see relane_attention_decode.LANE.
+LANE = {"rtx6000pro-server": ("vllm_triton_attn", "fp8")}
+
+
+def lane_args(chip: str) -> list[str]:
+    if chip not in LANE:
+        return []
+    lane, kv = LANE[chip]
+    return ["--lane", lane, "--kv-dtype", kv]
+
+
+def lane_note(chip: str) -> str:
+    if chip not in LANE:
+        return ""
+    lane, kv = LANE[chip]
+    return f", {lane} lane with {kv} KV only"
 
 # `  swa   floor  14.0us  rate   864,000 B/us (0.18 of 4.800 TB/s)  geo-err 1.390x
 #  (naive 121.9x)  n=31,890 lane=...`
@@ -81,7 +100,7 @@ def fit(sku: str, chip: str, collection: str) -> dict | None:
     """Run the committed per-kind fitter and parse its sliding-window row."""
     out = subprocess.run(
         [sys.executable, str(HERE / "fit_attention_by_kind.py"),
-         "--sku", sku, "--chip", chip, "--collection", collection],
+         "--sku", sku, "--chip", chip, "--collection", collection, *lane_args(chip)],
         capture_output=True, text=True, check=False,
     )
     if out.returncode != 0:
@@ -112,6 +131,13 @@ def rationale(kind: str, chip: str, collection: str, f: dict) -> str:
             f"two engines in one step. Paired with attention_decode_rate_swa over {f['n']:,} "
             f"windowed points; geometric error {f['err']}x."
         )
+    if chip in LANE:
+        return (
+            f"{f['rate'] / 1e6:.2f} TB/s, {f['frac']} of this part's {f['peak']} TB/s datasheet "
+            f"bandwidth, fitted on one backend{lane_note(chip)} ({collection}, {f['n']:,} "
+            f"points). On this lane the windowed kernel sustains about the same effective "
+            f"bandwidth as the full-attention one, unlike the other parts' pooled fits."
+        )
     return (
         f"{f['rate'] / 1e6:.2f} TB/s, {f['frac']} of this part's {f['peak']} TB/s datasheet "
         f"bandwidth. A windowed kernel reads a bounded slice of the context rather than all of "
@@ -133,7 +159,7 @@ def entry_lines(kind: str, chip: str, collection: str, f: dict) -> list[str]:
     cite = (
         f"NVIDIA AISimulate systems/data/{f['sku']}/attention/{collection}/"
         f"generation_attention_perf.parquet ({DEVICE[chip]}), "
-        f"{f['n']:,} sliding-window decode points"
+        f"{f['n']:,} sliding-window decode points{lane_note(chip)}"
     )
     return [
         f"  - {name}:",

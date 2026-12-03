@@ -1681,6 +1681,16 @@ coefficients:
         - {kind: model, cite: "NVIDIA AISimulate systems/data/gb300/moe/vllm/0.31.0/moe_perf.parquet, power_law_1.01 against balanced at identical shape and kernel_source, 594 paired shapes", role: primary}
       rationale: >
         Median ratio of skewed to balanced latency on vLLM's own expert kernels -- Triton, FlashInfer-Cutlass and Marlin, which is what vLLM runs rather than the `moe_torch_flow*` paths the TRT-LLM sweep measures. Paired per shape AND per kernel, so no ratio crosses implementations. This multiplies the routed-expert FLOPs in the kernel's step time. The 90th percentile of the same ratios is 1.143, stated here rather than as a coefficient because no consumer prices a tail from it. It is ONE rank's kernel slowdown under uneven load across its own experts, measured on one GPU; it does not carry which expert-parallel rank is busiest, which is the run's resolved routing profile (routing/), and the two compose.
+  - moe_routing_imbalance_median:
+      value: 0.992
+      units: dimensionless
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/moe/vllm/0.32.0/moe_perf.parquet, power_law_1.01 against balanced at identical shape and kernel_source, 30,137 paired shapes", role: primary}
+      rationale: >
+        Median ratio of skewed to balanced latency on vLLM's own expert kernels -- Triton, FlashInfer-Cutlass and Marlin, which is what vLLM runs rather than the `moe_torch_flow*` paths the TRT-LLM sweep measures. Paired per shape AND per kernel, so no ratio crosses implementations. This multiplies the routed-expert FLOPs in the kernel's step time. The 90th percentile of the same ratios is 1.411, stated here rather than as a coefficient because no consumer prices a tail from it. It is ONE rank's kernel slowdown under uneven load across its own experts, measured on one GPU; it does not carry which expert-parallel rank is busiest, which is the run's resolved routing profile (routing/), and the two compose.
   - hbm_derate:
       value: 0.8
       units: dimensionless
@@ -2024,3 +2034,144 @@ coefficients:
         - {kind: model, cite: "NVIDIA AISimulate systems/data/h100_sxm/mhc/vllm/0.25.0/mhc_module_perf.parquet (NVIDIA H100), 69 post rows", role: primary}
       rationale: >
         1.31 TB/s over the residual-stream bytes W for the mHC post, 0.39 of this part's 3.35 TB/s datasheet bandwidth. Fitted on each hidden size alone it is 4096: 1.31 TB/s (floor 2.9 us), 7168: 1.31 TB/s (floor 3.9 us) -- the bytes form carries the hidden size. See mhc_floor_post for the errors and the form.
+  # --- rtx6000pro-server (rtx_pro_6000_server) ---
+  - hbm_derate:
+      value: 0.924
+      units: dimensionless
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/gemm/vllm/0.32.0/gemm_perf.parquet, 726 memory-bound bf16 and fp8 linear rows", role: primary}
+      rationale: >
+        The fraction of datasheet bandwidth a weight stream reaches on this part: 1.476 TB/s of 1.597 TB/s. Median weight bytes / latency over vLLM 0.32.0's bf16 and per-channel fp8 linears with at most 8 token rows and at least 256 MB of weights (twice the 128 MB L2, so the stream comes from DRAM); 10th-90th percentile 1.383-1.510 TB/s. Block-scaled fp8 and nvfp4 linears are left out: at low M they do per-block work and do not stream at the DRAM rate. HELD OUT: the fp8 FlashInfer CUTLASS grouped MoE at one token, balanced, top_k experts' weights read once (5 shapes above 256 MB) streams at 1.421 TB/s, 0.962x the fitted rate (gate: within 10%, declared before the run). Replaces NVIDIA's descriptor factor 0.8, which its system file applies to 1.792 TB/s, the Workstation Edition's bandwidth; applied to this part's 1.597 TB/s it left 1.278 TB/s, below every measured stream. Reproduce with scripts/fit_hbm_derate.py.
+  - host_link_bandwidth:
+      value: 64000.0
+      units: bytes_per_us
+      method: vendor_spec
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/rtx_pro_6000_server.yaml", role: primary}
+      rationale: >
+        64 GB/s single-direction over the CPU-to-GPU link, which is what an offload tier's transfer crosses in addition to host memory. NVIDIA's descriptor states this per part, and the value differs by platform: a Grace-Blackwell part connects over NVLink-C2C rather than PCIe, so a tier that is a liability on one host can be affordable on another. Nominal link rate, not a measured payload throughput; a real transfer reaches a fraction of it.
+  - nccl_communicator_bytes_2rank:
+      value: 358612992
+      units: bytes_per_rank
+      method: vendor_spec
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/rtx_pro_6000_server.yaml", role: primary}
+      rationale: >
+        Bytes a rank reserves for NCCL communicator buffers at 2 ranks, from NVIDIA's descriptor. It enters the memory breakdown's CommBuffers term, and it is a real per-rank-count figure rather than the order-of-magnitude constant this model previously carried. It is the WHOLE of a rank's collective-buffer reservation in NVIDIA's composition: engine_workspace_bytes is a separate allowance that adds to it, not part of it (AISimulate sdk/backends/base_backend.py sums nccl_mem and other_mem; cost-model-memory.yaml states the full sum). The descriptor declares 0 at one rank, which is why no 1-rank entry exists, and AISimulate takes the 8-rank figure for any wider group, clamping at min(tp, 8).
+  - nccl_communicator_bytes_4rank:
+      value: 411041792
+      units: bytes_per_rank
+      method: vendor_spec
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/rtx_pro_6000_server.yaml", role: primary}
+      rationale: >
+        Bytes a rank reserves for NCCL communicator buffers at 4 ranks, from NVIDIA's descriptor. It enters the memory breakdown's CommBuffers term, and it is a real per-rank-count figure rather than the order-of-magnitude constant this model previously carried. It is the WHOLE of a rank's collective-buffer reservation in NVIDIA's composition: engine_workspace_bytes is a separate allowance that adds to it, not part of it (AISimulate sdk/backends/base_backend.py sums nccl_mem and other_mem; cost-model-memory.yaml states the full sum). The descriptor declares 0 at one rank, which is why no 1-rank entry exists, and AISimulate takes the 8-rank figure for any wider group, clamping at min(tp, 8).
+  - nccl_communicator_bytes_8rank:
+      value: 411041792
+      units: bytes_per_rank
+      method: vendor_spec
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/rtx_pro_6000_server.yaml", role: primary}
+      rationale: >
+        Bytes a rank reserves for NCCL communicator buffers at 8 ranks, from NVIDIA's descriptor. It enters the memory breakdown's CommBuffers term, and it is a real per-rank-count figure rather than the order-of-magnitude constant this model previously carried. It is the WHOLE of a rank's collective-buffer reservation in NVIDIA's composition: engine_workspace_bytes is a separate allowance that adds to it, not part of it (AISimulate sdk/backends/base_backend.py sums nccl_mem and other_mem; cost-model-memory.yaml states the full sum). The descriptor declares 0 at one rank, which is why no 1-rank entry exists, and AISimulate takes the 8-rank figure for any wider group, clamping at min(tp, 8).
+  - engine_workspace_bytes:
+      value: 3758096384
+      units: bytes_per_rank
+      method: vendor_spec
+      fitted: false
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/rtx_pro_6000_server.yaml", role: primary}
+      rationale: >
+        3.8 GB of non-weight, non-KV occupancy NVIDIA's descriptor reserves, which AISimulate's memory model labels as CUDA context, cuBLAS and the like ("cuda, cublas, etc.", sdk/backends/base_backend.py) and the descriptor annotates as a safety reserve that also covers part of the inaccuracy of the rest of its memory calculation. It does NOT include CUDA-graph capture: AISimulate annotates other_mem as excluding the graph reservation (support/config_profile.py) and takes that reservation as a separate argument (capacity.py, cuda_graph_reserved_bytes), so cudagraph_capture_bytes_<mode> in cost-model-memory.yaml adds to this rather than sitting inside it. Nor is it part of the collective reservation: NVIDIA's composition sums it with nccl_communicator_bytes_<N>rank. It is a lumped allowance rather than a decomposition, so a memory breakdown reports it as one term and does not claim to split it.
+  - gemm_eps_max_bf16:
+      value: 0.943
+      units: dimensionless
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/gemm/vllm/0.32.0/gemm_perf.parquet (NVIDIA RTX PRO 6000 Blackwell Server Edition), 38,196 bfloat16 rows over 74 token counts, kernel torch.nn.functional.linear", role: primary}
+      rationale: >
+        The fraction of this part's bfloat16 peak a large, well-shaped matmul asymptotically reaches, on vLLM's own linear kernel rather than the generic `torch_flow` path the TRT-LLM sweep measures. Envelope rather than mean: a cost model predicts what a well-shaped GEMM achieves. Least-squares residual 0.0365 over 74 token counts.
+  - gemm_m_half_bf16:
+      value: 139
+      units: tokens
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/gemm/vllm/0.32.0/gemm_perf.parquet (NVIDIA RTX PRO 6000 Blackwell Server Edition), 38,196 bfloat16 rows over 74 token counts, kernel torch.nn.functional.linear", role: primary}
+      rationale: >
+        The token count at which the ramp reaches half its asymptote, so it sets how fast a widening batch approaches peak. Fitted jointly with gemm_eps_max_bf16 on the same envelope; residual 0.0365.
+  - gemm_eps_max_fp8:
+      value: 0.906
+      units: dimensionless
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/gemm/vllm/0.32.0/gemm_perf.parquet (NVIDIA RTX PRO 6000 Blackwell Server Edition), 38,235 fp8 rows over 74 token counts, kernel CutlassFP8ScaledMMLinearKernel", role: primary}
+      rationale: >
+        The fraction of this part's fp8 peak a large, well-shaped matmul asymptotically reaches, on vLLM's own linear kernel rather than the generic `torch_flow` path the TRT-LLM sweep measures. Envelope rather than mean: a cost model predicts what a well-shaped GEMM achieves. Least-squares residual 0.0399 over 74 token counts.
+  - gemm_m_half_fp8:
+      value: 193
+      units: tokens
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/gemm/vllm/0.32.0/gemm_perf.parquet (NVIDIA RTX PRO 6000 Blackwell Server Edition), 38,235 fp8 rows over 74 token counts, kernel CutlassFP8ScaledMMLinearKernel", role: primary}
+      rationale: >
+        The token count at which the ramp reaches half its asymptote, so it sets how fast a widening batch approaches peak. Fitted jointly with gemm_eps_max_fp8 on the same envelope; residual 0.0399.
+  - gemm_eps_max_fp8_block:
+      value: 0.776
+      units: dimensionless
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/gemm/vllm/0.32.0/gemm_perf.parquet (NVIDIA RTX PRO 6000 Blackwell Server Edition), 31,523 fp8_block rows over 74 token counts, kernel DeepGemmFp8BlockScaledMMKernel (CutlassFp8BlockScaledMMKernel on 74 rows)", role: primary}
+      rationale: >
+        The fraction of this part's fp8_block peak a large, well-shaped matmul asymptotically reaches, on vLLM's own linear kernel rather than the generic `torch_flow` path the TRT-LLM sweep measures. Envelope rather than mean: a cost model predicts what a well-shaped GEMM achieves. Least-squares residual 0.0328 over 74 token counts.
+  - gemm_m_half_fp8_block:
+      value: 117
+      units: tokens
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/gemm/vllm/0.32.0/gemm_perf.parquet (NVIDIA RTX PRO 6000 Blackwell Server Edition), 31,523 fp8_block rows over 74 token counts, kernel DeepGemmFp8BlockScaledMMKernel (CutlassFp8BlockScaledMMKernel on 74 rows)", role: primary}
+      rationale: >
+        The token count at which the ramp reaches half its asymptote, so it sets how fast a widening batch approaches peak. Fitted jointly with gemm_eps_max_fp8_block on the same envelope; residual 0.0328.
+  - gemm_eps_max_nvfp4:
+      value: 0.773
+      units: dimensionless
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/gemm/vllm/0.32.0/gemm_perf.parquet (NVIDIA RTX PRO 6000 Blackwell Server Edition), 38,258 nvfp4 rows over 74 token counts, kernel FlashInferCutlassNvFp4LinearKernel", role: primary}
+      rationale: >
+        The fraction of this part's nvfp4 peak a large, well-shaped matmul asymptotically reaches, on vLLM's own linear kernel rather than the generic `torch_flow` path the TRT-LLM sweep measures. Envelope rather than mean: a cost model predicts what a well-shaped GEMM achieves. Least-squares residual 0.0424 over 74 token counts.
+  - gemm_m_half_nvfp4:
+      value: 99
+      units: tokens
+      method: measured
+      fitted: true
+      scope: {hardware: [rtx6000pro-server]}
+      sources:
+        - {kind: model, cite: "NVIDIA AISimulate systems/data/rtx_pro_6000_server/gemm/vllm/0.32.0/gemm_perf.parquet (NVIDIA RTX PRO 6000 Blackwell Server Edition), 38,258 nvfp4 rows over 74 token counts, kernel FlashInferCutlassNvFp4LinearKernel", role: primary}
+      rationale: >
+        The token count at which the ramp reaches half its asymptote, so it sets how fast a widening batch approaches peak. Fitted jointly with gemm_eps_max_nvfp4 on the same envelope; residual 0.0424.

@@ -135,7 +135,8 @@ def naive(points: list[tuple[float, float]], peak: float) -> float:
 
 
 def fit_kind(data: str, sku: str, chip: str, kind: str, catalog: Path,
-             lane: str | None, collection: str | None = None) -> dict | None:
+             lane: str | None, collection: str | None = None,
+             kv_dtype: str | None = None) -> dict | None:
     rows = atm.rows_for_kind(data, sku, kind, collection=collection)
     if not rows:
         return {"kind": kind, "status": "no rows"}
@@ -147,6 +148,8 @@ def fit_kind(data: str, sku: str, chip: str, kind: str, catalog: Path,
             counts[r["lane"]] = counts.get(r["lane"], 0) + 1
         lane = max(counts, key=lambda k: counts[k])
     rows = [r for r in rows if r["lane"] == lane]
+    if kv_dtype is not None:
+        rows = [r for r in rows if r["kv_cache_dtype"] == kv_dtype]
 
     if kind not in FITTABLE:
         return {"kind": kind, "status": "not fittable from these columns",
@@ -241,6 +244,8 @@ def main() -> int:
     ap.add_argument("--sku")
     ap.add_argument("--chip")
     ap.add_argument("--lane", default=None, help="kernel_source to fit; default the most populous")
+    ap.add_argument("--kv-dtype", default=None,
+                    help="keep only this kv_cache_dtype; default pool both")
     ap.add_argument("--collection", default=None,
                     help="framework/version collection, overriding the family pin in "
                          "attention_table_map.COLLECTIONS (e.g. vllm/0.25.0)")
@@ -266,7 +271,7 @@ def main() -> int:
         print(f"=== {chip} ({sku})")
         for kind in atm.KINDS:
             r = fit_kind(args.data, sku, chip, kind, Path(args.catalog), args.lane,
-                         args.collection)
+                         args.collection, args.kv_dtype)
             if r is None or r["status"] != "ok":
                 print(f"  {kind:12s} {r['status']}"
                       + (f"  ({r.get('rows', 0):,} rows, lane {r.get('lane')})"
