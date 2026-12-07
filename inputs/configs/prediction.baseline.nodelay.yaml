@@ -1,0 +1,7 @@
+# ~/aisim/inputs/configs/prediction.baseline.nodelay.yaml: replay the Mooncake trace at its own
+# timestamps (aisim load type trace_timestamps). The trace stays in ~/aisim.
+command: replay
+args: [--scenario, gemma-4-26b-a4b-rtx6000pro-fp8-vllm-tp1.yaml, --scenarios, ../scenarios,
+       --mooncake, /home/farzad/aisim/inputs/traces/npc_b64_baseline_nodelay.jsonl,
+       --mooncake-format, mooncake, --mooncake-block-size, 64,
+       --server-series-interval-s, 1]

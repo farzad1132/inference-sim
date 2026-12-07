@@ -1,0 +1,47 @@
+# gemma-4-26b-a4b on one RTX PRO 6000 Server, FP8 W8A8 under vLLM: the BLIS side of
+# ~/aisim/inputs/configs/prediction*.yaml (the measured npcpd-agg4a deployment).
+#
+# aisim engine block -> this file:
+#   model google/gemma-4-26B-A4B + gemm/moe fp8   -> gemma-4-26b-a4b-it-fp8-dynamic (an FP8 W8A8 checkpoint)
+#   hardware rtx_pro_6000_server                  -> rtx6000pro-server
+#   kvcache_quant_mode fp8                        -> kv_cache_dtype: fp8
+#   context_length 131072                         -> max_model_len: 131072
+#   max_batched_tokens 4096                       -> max_num_batched_tokens: 4096
+#   attention_backend triton                      -> not stated: the vLLM engine has no such field and
+#                                                    picks the backend as vLLM does; the rtx6000pro-server
+#                                                    attention coefficients are fitted on the triton fp8 lane.
+#   backend_version 0.32.0                        -> not stated: the build runs the vLLM commit stack.json pins.
+# block_size 64 is stated because the engine's block-size oracle does not resolve this model on
+# compute capability 12.0 with an fp8 KV cache (issue #2425). aisim's prediction.json records
+# block_size 64 for the sliding-window groups and 128 for the full-attention group.
+kind: Scenario
+name: gemma-4-26b-a4b-rtx6000pro-fp8-vllm-tp1
+engine:
+  kind: vllm
+
+model: gemma-4-26b-a4b-it-fp8-dynamic
+coefficients: [cost-model-primitives, cost-model-collectives, cost-model-host-overheads, cost-model-attention, cost-model-recurrent, cost-model-memory]
+
+cluster:
+  hardware: rtx6000pro-server
+  nodes: 1
+  # The card is PCIe; the hardware entry leaves node size to the scenario. aisim's
+  # collection host is an 8-GPU server. One TP1 pool uses one GPU of it.
+  gpus_per_node: 8
+---
+kind: Deployment
+name: gemma-4-26b-a4b-rtx6000pro-fp8-vllm-tp1
+
+pools:
+  - role: colocated
+    nodes: 1
+    parallel:
+      tp: 1
+      pp: 1
+      dp: 1
+      enable_expert_parallel: false
+    engine:
+      kv_cache_dtype: fp8
+      max_model_len: 131072
+      max_num_batched_tokens: 4096
+      block_size: 64
