@@ -43,7 +43,8 @@ type frameGenerator struct {
 	Seed int64
 	// SessionMode is a trace replay's --session-mode; empty for a run.
 	SessionMode string
-	// Warmup names an agentic replay's warm-up mode, "" for none.
+	// Warmup names the warm-up mode of a replay whose workload marks its warm-up requests (an
+	// agentic replay's mode, or "sessions" for a Mooncake replay's warm-up sessions), "" for none.
 	Warmup string
 }
 

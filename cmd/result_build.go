@@ -134,7 +134,7 @@ func buildResult(in resultInputs, out resultMetrics) *result.Result {
 	r.Window = windowOf(m, sum, out.ClockUs, out.HorizonUs)
 	r.Metrics = standardMetrics(sum, m, in.GPUs, in.DecodeGPUs, r.Window.DurationS)
 	r.Breakdowns = breakdownsOf(m, sum, r.Metrics, out.PD, out.TierLinks, out.Peer)
-	r.Goodput = goodputOf(m, in.GoodputTargets, out.InjectedByClass, r.Metrics)
+	r.Goodput = goodputOf(m, r.Window.DurationS, in.GoodputTargets, out.InjectedByClass, r.Metrics)
 	if len(in.Saturation) > 0 {
 		r.Reports.Saturation = in.Saturation
 	}
@@ -444,16 +444,16 @@ func sessionBreakdown(sm *cluster.SessionMetrics) map[string]float64 {
 
 // goodputOf is the SLO outcome, nil without targets. goodput_rps and slo_attainment go into
 // figures under their registry identifiers; the targets and each class's counts stay in the
-// goodput section. The values are emitGoodput's, unchanged from schema 1: goodput_rps is over
-// the run's simulated length, not the measured window the registry names, and moving it to
-// the window is a validation change of its own.
-func goodputOf(m *sim.Metrics, targets map[string]workload.SLODimTargets, injectedByClass map[string]int64,
+// goodput section. The values are emitGoodput's: goodput_rps is the measured requests that met
+// every target over the measured window's length windowS, as the registry names it and as the
+// other rates are stated; warm-up requests count in neither the requests nor the window.
+func goodputOf(m *sim.Metrics, windowS float64, targets map[string]workload.SLODimTargets, injectedByClass map[string]int64,
 	figures map[string]result.Figure) *result.Goodput {
 	if len(targets) == 0 {
 		return nil
 	}
 	var mo sim.MetricsOutput
-	emitGoodput(&mo, m, injectedByClass, float64(m.SimEndedTime)/1e6, targets)
+	emitGoodput(&mo, m, injectedByClass, windowS, targets)
 	g := &result.Goodput{Targets: map[string]schemaworkload.SLODimTargets{}, PerClass: map[string]result.ClassGoodput{}}
 	for cls, t := range targets {
 		g.Targets[cls] = t
@@ -463,20 +463,20 @@ func goodputOf(m *sim.Metrics, targets map[string]workload.SLODimTargets, inject
 	for cls, a := range per {
 		g.PerClass[cls] = result.ClassGoodput{Completed: completedInClass(m, cls), Met: a.Good}
 		met += a.Good
-		targeted += int(injectedByClass[cls])
+		targeted += int(a.Injected) // the class's arrivals, "" folded into "default"
 	}
 	figures["goodput_rps"] = result.Figure{Value: mo.GoodputRPS, Samples: met, Scope: metrics.ScopeCluster}
 	figures["slo_attainment"] = result.Figure{Value: mo.SLOAttainment, Samples: targeted, Scope: metrics.ScopeCluster}
 	return g
 }
 
-// completedInClass counts completed requests of an SLO class ("" folds into "default", as
+// completedInClass counts measured completed requests of an SLO class ("" folds into "default", as
 // goodput's lookup does).
 func completedInClass(m *sim.Metrics, cls string) int {
 	n := 0
 	for id := range m.RequestE2Es {
 		rm, ok := m.Requests[id]
-		if !ok {
+		if !ok || !rm.Phase.Measured() {
 			continue
 		}
 		c := rm.SLOClass

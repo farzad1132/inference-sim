@@ -107,8 +107,8 @@ type RawMetrics struct {
 	HOLBlockingEvents  int
 	RejectedRequests   int            // admission rejections
 	ShedByTier         map[string]int // per-SLOClass breakdown of all shedding events: admission rejections + gateway queue evictions (unconditional)
-	// InjectedByClass: per-SLOClass arrival counter; populated by ClusterArrivalEvent.Execute
-	// before any drop/route decision. Used as the goodput denominator (issue #1409, BC-6).
+	// InjectedByClass: per-SLOClass arrival counter of measured requests; populated by
+	// ClusterArrivalEvent.Execute before any drop/route decision. Used as the goodput denominator (issue #1409, BC-6).
 	// Empty SLOClass requests appear under the "" key.
 	InjectedByClass map[string]int64
 	// INV-1 extended: injected == completed + running + queued + routing_rejections + dropped + timed_out + gw_depth + gw_rejected + gw_evicted + gw_expired (the ten-term form, .github/agent-prompts/standards/invariants.md)
@@ -401,7 +401,8 @@ type RequestLatency struct {
 }
 
 // BuildLatencyResults extracts per-request latency views from sim.Metrics for
-// SLOAttainmentMultiDim. Iterates RequestE2Es (E2E is the basic completion signal).
+// SLOAttainmentMultiDim. Iterates RequestE2Es (E2E is the basic completion signal), skipping
+// warm-up requests (Phase not Measured), which goodput does not count.
 //
 // Unit handling: sim.Metrics stores TTFT/ITL/E2E in µs ticks (see sim/simulator.go
 // :623, :784 and the /1e3 conversions at sim/metrics.go:139-171). This function
@@ -412,6 +413,9 @@ func BuildLatencyResults(m *sim.Metrics) map[string]RequestLatency {
 	for id, e2e := range m.RequestE2Es {
 		rl := RequestLatency{E2EMs: e2e / 1e3}
 		if rm, ok := m.Requests[id]; ok {
+			if !rm.Phase.Measured() {
+				continue // warm-up: served, not measured
+			}
 			rl.Class = rm.SLOClass
 		}
 		if t, ok := m.RequestTTFTs[id]; ok {
@@ -846,6 +850,7 @@ type SessionMetrics struct {
 // ComputeSessionMetrics computes session-level metrics from aggregated simulation metrics.
 // Returns nil when no completed requests carry a non-empty SessionID (BC-1).
 // Session duration excludes sessions whose round-0 request is not in m.Requests (BC-6).
+// Warm-up requests (Phase not Measured) count in none of the figures, sessions included.
 func ComputeSessionMetrics(m *sim.Metrics) *SessionMetrics {
 	// Gate: scan for any session request (BC-1)
 	hasSession := false
@@ -881,6 +886,9 @@ func ComputeSessionMetrics(m *sim.Metrics) *SessionMetrics {
 		rm := m.Requests[id]
 		if rm.SessionID == "" {
 			continue // BC-4: skip non-session requests
+		}
+		if !rm.Phase.Measured() {
+			continue // a warm-up session's requests are served but not measured
 		}
 
 		// RequestTTFTs is in µs ticks; convert to ms for consistency with other output.

@@ -6,6 +6,7 @@ package cmd
 import (
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -49,7 +50,8 @@ func runMooncakeReplay(t *testing.T, path string, args ...string) []byte {
 		restore.restore()
 		replaySessionMode = origSession
 		mooncakePath, mooncakeFormat, mooncakeBlockSize, mooncakeSpeedup, mooncakeConcurrency = "", "", 0, 0, 0
-		mooncakeArrival, mooncakeRate, mooncakeSmoothness = "", 0, 0
+		mooncakeArrival, mooncakeRate, mooncakeSmoothness, mooncakeWarmup = "", 0, 0, 0
+		goodputSLOTTFT = ""
 	}()
 	catalogDir := setupKernelTestFixtures(t)
 	testCmd := &cobra.Command{}
@@ -60,6 +62,7 @@ func runMooncakeReplay(t *testing.T, path string, args ...string) []byte {
 	testCmd.Flags().StringVar(&traceDataPath, "trace-data", "", "")
 	testCmd.Flags().StringVar(&replaySessionMode, "session-mode", "fixed", "")
 	testCmd.Flags().IntVar(&requestTimeoutSecs, "timeout", 300, "")
+	testCmd.Flags().StringVar(&goodputSLOTTFT, "slo-ttft", "", "")
 	base := []string{
 		"--catalog", catalogDir, "--scenario", kernelTestScenario, "--scenarios", kernelScenariosDir(t), "--registry", kernelRegistryDir(t),
 		"--defaults-filepath", "../defaults.yaml",
@@ -164,6 +167,8 @@ func TestReplayMooncake_Refusals(t *testing.T) {
 		"huge rate":   {"--mooncake-arrival", "constant", "--mooncake-rate", "1e9"},
 		"trace shape": {"--mooncake-arrival-smoothness", "2"},
 		"bad shape":   {"--mooncake-arrival", "gamma", "--mooncake-rate", "2", "--mooncake-arrival-smoothness", "-1"},
+		"warmup <0":   {"--mooncake-warmup-sessions", "-1"},
+		"warmup all":  {"--mooncake-warmup-sessions", "3"},
 	}
 	if name := os.Getenv("BLIS_MOONCAKE_REFUSAL"); name != "" {
 		path := writeMooncakeTestTrace(t)
@@ -196,6 +201,8 @@ func TestReplayMooncake_Refusals(t *testing.T) {
 		"huge rate":   "--mooncake-rate must be between",
 		"trace shape": "--mooncake-arrival-smoothness requires --mooncake-arrival",
 		"bad shape":   "smoothness: must be positive",
+		"warmup <0":   "--mooncake-warmup-sessions must be >= 0",
+		"warmup all":  "leaves no session to measure: the trace has 3 sessions",
 	}
 	for name, w := range want {
 		cmd := exec.Command(os.Args[0], "-test.run=TestReplayMooncake_Refusals")
@@ -241,6 +248,65 @@ func TestReplayMooncake_DrawnSessionStarts(t *testing.T) {
 	z := runMooncakeReplay(t, path, append(gamma, "--seed", "4")...)
 	if mooncakeRowsByID(t, parseResult(t, string(x)))["mooncake_0_0"].arrival == mooncakeRowsByID(t, parseResult(t, string(z)))["mooncake_0_0"].arrival {
 		t.Error("two seeds drew the same first start")
+	}
+}
+
+// TestReplayMooncake_WarmupSessions: --mooncake-warmup-sessions 1 serves every turn but leaves
+// the first session to start (a, tied with b at 0 and first in the file) out of the metrics:
+// the per-request figures count the other six turns, the frame marks the warm-up and opens
+// the window at the first measured arrival, and the Result records the count.
+func TestReplayMooncake_WarmupSessions(t *testing.T) {
+	path := writeMooncakeTestTrace(t)
+	r := parseResult(t, string(runMooncakeReplay(t, path, "--mooncake-warmup-sessions", "1")))
+	if r.Requests.Completed != 9 {
+		t.Fatalf("requests %+v: warm-up turns must still be served", r.Requests)
+	}
+	if f, ok := r.Metrics["ttft_p99_ms"]; !ok || f.Samples != 6 {
+		t.Errorf("ttft_p99_ms %+v, want 6 samples (sessions b and c)", f)
+	}
+	if w := r.Frame.Phases.Warmup.Rule; w != result.WarmupMarked {
+		t.Errorf("warm-up rule %q, want %q", w, result.WarmupMarked)
+	}
+	if s := r.Frame.Phases.Measured.Start; s != result.StartFirstArrivalAfterWarmup {
+		t.Errorf("window start %q", s)
+	}
+	// Session a (warm-up) and b both start at 0 and c at 3 ms, so the window still opens at 0;
+	// what moves is the session breakdown, which counts b and c only.
+	if r.Breakdowns == nil || r.Breakdowns.Sessions["sessions"] != 2 {
+		t.Errorf("session breakdown %+v, want the 2 measured sessions", r.Breakdowns)
+	}
+	if n := r.Frame.Generator.Workload.Mooncake.WarmupSessions; n != 1 {
+		t.Errorf("recorded warm-up sessions %d, want 1", n)
+	}
+	all := parseResult(t, string(runMooncakeReplay(t, path)))
+	if f := all.Metrics["ttft_p99_ms"]; f.Samples != 9 || all.Frame.Phases.Warmup.Rule != result.WarmupNone {
+		t.Errorf("without warm-up: ttft %+v, rule %q", f, all.Frame.Phases.Warmup.Rule)
+	}
+}
+
+// TestReplayMooncake_WarmupLeavesGoodput: goodput counts measured requests only, in its
+// numerator (completed, met) and its denominator (the arrivals slo_attainment is over). A TTFT
+// target of an hour is met by every request, so attainment stays 1 with or without warm-up.
+func TestReplayMooncake_WarmupLeavesGoodput(t *testing.T) {
+	path := writeMooncakeTestTrace(t)
+	for _, c := range []struct {
+		warmup string
+		want   int
+	}{{"0", 9}, {"1", 6}, {"2", 3}} { // with 2, the window opens at c's start, 3 ms in
+		r := parseResult(t, string(runMooncakeReplay(t, path, "--slo-ttft", "default=1h", "--mooncake-warmup-sessions", c.warmup)))
+		if r.Goodput == nil {
+			t.Fatalf("warm-up %s: no goodput section", c.warmup)
+		}
+		g := r.Goodput.PerClass["default"]
+		att := r.Metrics["slo_attainment"]
+		if g.Completed != c.want || g.Met != c.want || att.Samples != c.want || att.Value != 1 {
+			t.Errorf("warm-up %s: goodput %+v, slo_attainment %+v; want %d measured requests, all met", c.warmup, g, att, c.want)
+		}
+		// goodput_rps is over the measured window, as request_throughput is: every measured
+		// request met the target, so the two rates are equal.
+		if gp, thr := r.Metrics["goodput_rps"].Value, r.Metrics["request_throughput"].Value; math.Abs(gp-float64(c.want)/r.Window.DurationS) > 1e-9 || math.Abs(gp-thr) > 1e-9 {
+			t.Errorf("warm-up %s: goodput_rps %v, want %d over the %v s window (request_throughput %v)", c.warmup, gp, c.want, r.Window.DurationS, thr)
+		}
 	}
 }
 

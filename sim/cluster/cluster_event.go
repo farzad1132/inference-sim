@@ -290,7 +290,9 @@ func (e *ClusterArrivalEvent) Execute(cs *ClusterSimulator) {
 	if !cs.gateArrival(e.request, e.time) {
 		return
 	}
-	cs.injectedByClass[e.request.SLOClass]++
+	if e.request.Phase.Measured() {
+		cs.injectedByClass[e.request.SLOClass]++ // a warm-up request is not one goodput is owed
+	}
 	if !e.request.Redirected {
 		cs.arrivals++
 	}

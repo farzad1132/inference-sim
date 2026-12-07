@@ -635,6 +635,9 @@
         },
         "speedup": {
           "type": "number"
+        },
+        "warmup_sessions": {
+          "type": "integer"
         }
       },
       "required": [

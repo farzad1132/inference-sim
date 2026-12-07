@@ -26,11 +26,12 @@ var (
 	mooncakeArrival     string
 	mooncakeRate        float64
 	mooncakeSmoothness  float64
+	mooncakeWarmup      int
 )
 
 // mooncakeFlags are the flags that apply only with --mooncake.
 var mooncakeFlags = []string{"mooncake-format", "mooncake-block-size", "mooncake-speedup", "mooncake-concurrency",
-	"mooncake-arrival", "mooncake-rate", "mooncake-arrival-smoothness"}
+	"mooncake-arrival", "mooncake-rate", "mooncake-arrival-smoothness", "mooncake-warmup-sessions"}
 
 // mooncakeTraceArrival is --mooncake-arrival's default: each session starts at its timestamp.
 const mooncakeTraceArrival = "trace"
@@ -43,6 +44,7 @@ func registerMooncakeReplayFlags(c *cobra.Command) {
 	c.Flags().IntVar(&mooncakeConcurrency, "mooncake-concurrency", 0, "With --mooncake: run this many sessions at a time, admitted in file order, timestamps ignored (closed loop); 0 sends each session's first turn at its timestamp (open loop)")
 	c.Flags().StringVar(&mooncakeArrival, "mooncake-arrival", mooncakeTraceArrival, `With --mooncake: when sessions start. "trace" starts each at its timestamp; "poisson", "gamma" or "constant" ignore the timestamps and draw the gaps between session starts, in file order, at --mooncake-rate (aiperf's request-rate mode with --continuation-dispatch direct). Later turns keep their trace delays either way`)
 	c.Flags().Float64Var(&mooncakeRate, "mooncake-rate", 0, "With --mooncake-arrival poisson|gamma|constant: mean session starts per second, from 1e-6 to 1e6")
+	c.Flags().IntVar(&mooncakeWarmup, "mooncake-warmup-sessions", 0, "With --mooncake: serve the first N sessions to start (timestamp order on trace timestamps, file order otherwise) but leave every one of their requests out of the metrics; the window starts at the first measured arrival. One phase, no hand-off: warm-up sessions keep loading the server while measured ones start. Take N >= the concurrency in closed loop, about rate x session lifetime in open loop. Must be below the session count")
 	c.Flags().Float64Var(&mooncakeSmoothness, "mooncake-arrival-smoothness", 1, "With --mooncake-arrival gamma: the Gamma shape of the gaps (aiperf --arrival-smoothness): 1 is Poisson, below 1 burstier, above 1 smoother")
 }
 
@@ -86,6 +88,9 @@ func buildMooncakeRun(cmd *cobra.Command) (*mooncakeRun, []*sim.Request) {
 	if mooncakeConcurrency < 0 {
 		logrus.Fatalf("--mooncake-concurrency must be >= 0, got %d", mooncakeConcurrency)
 	}
+	if mooncakeWarmup < 0 {
+		logrus.Fatalf("--mooncake-warmup-sessions must be >= 0, got %d", mooncakeWarmup)
+	}
 	arrival := mooncakeArrivalSpec(cmd)
 	t0 := time.Now()
 	tr, err := simworkload.LoadMooncakeTrace(mooncakePath, mooncakeBlockSize)
@@ -110,11 +115,15 @@ func buildMooncakeRun(cmd *cobra.Command) (*mooncakeRun, []*sim.Request) {
 		logrus.Fatalf("--mooncake %s: %v", mooncakePath, err)
 	}
 	drv, initial, err := simworkload.NewMooncakeDriver(tr, simworkload.MooncakeDriverConfig{
-		Delta:       format == workload.MooncakeDelta,
-		Concurrency: mooncakeConcurrency,
-		TimeoutUs:   mooncakeTimeoutUs(cmd),
+		Delta:          format == workload.MooncakeDelta,
+		Concurrency:    mooncakeConcurrency,
+		TimeoutUs:      mooncakeTimeoutUs(cmd),
+		WarmupSessions: mooncakeWarmup,
 	})
 	if err != nil {
+		if mooncakeWarmup >= len(tr.Sessions) {
+			logrus.Fatalf("--mooncake-warmup-sessions %d leaves no session to measure: the trace has %d sessions", mooncakeWarmup, len(tr.Sessions))
+		}
 		logrus.Fatalf("mooncake replay: %v", err)
 	}
 	logrus.Infof("mooncake replay: %d rows, %d sessions, %d distinct hash ids, block size %d, sha256 %s, loaded in %.1fs",
@@ -122,7 +131,7 @@ func buildMooncakeRun(cmd *cobra.Command) (*mooncakeRun, []*sim.Request) {
 	ref := &workload.MooncakeRef{
 		Data: artifactRef(mooncakePath), SHA256: digest, Rows: tr.Rows, Format: format,
 		BlockSize: tr.BlockSize, Speedup: mooncakeSpeedup, Concurrency: mooncakeConcurrency,
-		Arrival: arrival,
+		Arrival: arrival, WarmupSessions: mooncakeWarmup,
 	}
 	return &mooncakeRun{ref: ref, trace: tr, driver: drv}, initial
 }
@@ -187,13 +196,20 @@ func (m *mooncakeRun) runControls() runControls {
 
 // frameGenerator is what a Mooncake replay tells the frame about its requests.
 func (m *mooncakeRun) frameGenerator() frameGenerator {
-	return frameGenerator{Kind: generatorMooncake, Source: "sha256:" + m.ref.SHA256, Seed: seed}
+	g := frameGenerator{Kind: generatorMooncake, Source: "sha256:" + m.ref.SHA256, Seed: seed}
+	if m.ref.WarmupSessions > 0 {
+		g.Warmup = "sessions" // the driver marks the warm-up sessions' requests
+	}
+	return g
 }
 
 // logStats reports on stderr how far the sessions got.
 func (m *mooncakeRun) logStats() {
 	st := m.driver.Stats()
-	logrus.Infof("mooncake replay: %d sessions, %d started, %d finished, %d turns unserved", st.Sessions, st.Started, st.Finished, st.UnservedTurns)
+	logrus.Infof("mooncake replay: %d sessions, %d started (%d warm-up, not measured), %d finished, %d turns unserved", st.Sessions, st.Started, st.WarmupSessions, st.Finished, st.UnservedTurns)
+	if st.WarmupSessions > 0 && st.Started <= st.WarmupSessions {
+		logrus.Warnf("mooncake replay: every one of the %d sessions that started is a warm-up session, so nothing was measured: the --horizon cap ended the run first", st.Started)
+	}
 	if st.Started < st.Sessions {
 		logrus.Warnf("mooncake replay: %d of %d sessions never started: the --horizon cap ended the run first", st.Sessions-st.Started, st.Sessions)
 	}

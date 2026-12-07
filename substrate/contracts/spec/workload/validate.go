@@ -73,6 +73,9 @@ func (m *MooncakeRef) Validate() *validate.Problems {
 		}
 		p.Merge("arrival", m.Arrival.Validate())
 	}
+	if m.WarmupSessions < 0 {
+		p.Field("warmup_sessions", "must not be negative")
+	}
 	return p
 }
 

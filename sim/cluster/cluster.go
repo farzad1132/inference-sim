@@ -75,8 +75,9 @@ type ClusterSimulator struct {
 	routingRejections int            // INV-1: requests no endpoint could serve
 	gatewayRejected   int            // INV-1: requests flow control rejected at capacity
 	shedByTier        map[string]int // per-SLOClass shedding: admission rejections + flow-control rejections and expiries + in-flight evictions
-	// injectedByClass: per-SLOClass arrival counter. Incremented in ClusterArrivalEvent.Execute
-	// before any drop/route/admission decision. Goodput denominator (issue #1409, BC-5).
+	// injectedByClass: per-SLOClass arrival counter of measured requests (warm-up ones are
+	// not counted). Incremented in ClusterArrivalEvent.Execute before any drop/route/admission
+	// decision. Goodput denominator (issue #1409, BC-5).
 	injectedByClass map[string]int64
 	// arrivals counts the requests that arrived at the cluster (ClusterArrivalEvent passed the
 	// arrival gate), each once: a drain redirect re-arrives a request and is not counted again.

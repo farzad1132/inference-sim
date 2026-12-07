@@ -193,6 +193,9 @@ type MooncakeRef struct {
 	// Arrival, when set, replaces the trace's session starts with draws from a random
 	// process (open loop); nil starts each session at its timestamp. Excludes Concurrency.
 	Arrival *MooncakeArrival `yaml:"arrival,omitempty"`
+	// WarmupSessions is the number of sessions, counted in the order their first turns are
+	// sent, whose requests are served but left out of the metrics. Zero measures every session.
+	WarmupSessions int `yaml:"warmup_sessions,omitempty"`
 }
 
 // MooncakeArrivalProcess is the random process that draws the gaps between session starts.

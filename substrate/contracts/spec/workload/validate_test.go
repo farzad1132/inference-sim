@@ -187,6 +187,7 @@ func TestMooncakeBindingPasses(t *testing.T) {
 		"poisson":     {Data: "t.jsonl", Format: MooncakeFull, BlockSize: 512, Speedup: 1, Arrival: &MooncakeArrival{Process: MooncakePoisson, Rate: 2}},
 		"gamma":       {Data: "t.jsonl", Format: MooncakeFull, BlockSize: 512, Speedup: 1, Arrival: &MooncakeArrival{Process: MooncakeGamma, Rate: 2, Smoothness: 0.5}},
 		"constant":    {Data: "t.jsonl", Format: MooncakeFull, BlockSize: 512, Speedup: 1, Arrival: &MooncakeArrival{Process: MooncakeConstant, Rate: 0.1}},
+		"warm-up":     {Data: "t.jsonl", Format: MooncakeFull, BlockSize: 512, Speedup: 1, Concurrency: 4, WarmupSessions: 8},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if p := (&Binding{Mooncake: m}).Validate(); !p.OK() {
@@ -229,6 +230,7 @@ func TestMooncakeRefRejects(t *testing.T) {
 		{"smoothness on poisson", func(m *MooncakeRef) {
 			m.Arrival = &MooncakeArrival{Process: MooncakePoisson, Rate: 1, Smoothness: 2}
 		}},
+		{"negative warm-up sessions", func(m *MooncakeRef) { m.WarmupSessions = -1 }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -248,8 +250,8 @@ func TestMooncakeArrivalYAML(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(out), "arrival") {
-		t.Fatalf("a nil arrival was written:\n%s", out)
+	if strings.Contains(string(out), "arrival") || strings.Contains(string(out), "warmup") {
+		t.Fatalf("a nil arrival or a zero warm-up count was written:\n%s", out)
 	}
 	m := mooncakeRef()
 	m.Arrival = &MooncakeArrival{Process: MooncakeGamma, Rate: 2.5, Smoothness: 0.5}

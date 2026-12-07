@@ -229,7 +229,7 @@ func perClassLatencyStats(m *sim.Metrics, cls string) (ttftP99, itlMean, e2eP99 
 	var itlCount int
 	for _, id := range ids {
 		rm, ok := m.Requests[id]
-		if !ok {
+		if !ok || !rm.Phase.Measured() {
 			continue
 		}
 		c := rm.SLOClass

@@ -25,11 +25,18 @@ type MooncakeDriverConfig struct {
 	// TimeoutUs > 0 gives every request a client deadline of arrival + TimeoutUs. 0 is none,
 	// as in aisim, which sets no request deadline.
 	TimeoutUs int64
+	// WarmupSessions is the number of sessions, counted in the order their first turns are
+	// sent, whose every turn is tagged sim.PhaseWarmup: served, so it loads the cluster, but
+	// left out of the metrics. The order is timestamp order (ties in file order) on trace
+	// timestamps and file order under drawn starts or a concurrency load. 0 measures all.
+	WarmupSessions int
 }
 
 // MooncakeStats counts sessions by how far they got.
 type MooncakeStats struct {
 	Sessions int `json:"sessions"`
+	// WarmupSessions is the sessions tagged warm-up: the first ones to start.
+	WarmupSessions int `json:"warmup_sessions"`
 	// Started is the sessions whose first turn was sent.
 	Started int `json:"started"`
 	// Finished is the sessions whose last turn resolved.
@@ -42,6 +49,7 @@ type MooncakeStats struct {
 type mooncakeSessionState struct {
 	next    int // index of the turn in flight, or of the next turn to send
 	started bool
+	warmup  bool          // one of the first WarmupSessions sessions to start
 	history []sim.TokenID // mooncake-delta: the prompt so far, outputs included
 }
 
@@ -69,6 +77,9 @@ func NewMooncakeDriver(t *MooncakeTrace, cfg MooncakeDriverConfig) (*MooncakeDri
 	}
 	if cfg.TimeoutUs < 0 {
 		return nil, nil, fmt.Errorf("timeout must be >= 0 µs, got %d", cfg.TimeoutUs)
+	}
+	if cfg.WarmupSessions < 0 || cfg.WarmupSessions >= len(t.Sessions) {
+		return nil, nil, fmt.Errorf("warm-up sessions must be in [0, %d) so a session is measured, got %d", len(t.Sessions), cfg.WarmupSessions)
 	}
 	d := &MooncakeDriver{
 		trace:    t,
@@ -162,6 +173,10 @@ func (d *MooncakeDriver) send(i int, arrival int64) *sim.Request {
 	turn := &d.trace.Sessions[i].Turns[s.next]
 	if !s.started {
 		s.started = true
+		s.warmup = d.stats.Started < d.cfg.WarmupSessions
+		if s.warmup {
+			d.stats.WarmupSessions++
+		}
 		d.stats.Started++
 	}
 	var in []sim.TokenID
@@ -183,6 +198,9 @@ func (d *MooncakeDriver) send(i int, arrival int64) *sim.Request {
 		Streaming:    true,
 		SessionID:    d.trace.Sessions[i].SessionID,
 		RoundIndex:   s.next,
+	}
+	if s.warmup {
+		req.Phase = sim.PhaseWarmup
 	}
 	if d.cfg.TimeoutUs > 0 {
 		req.Deadline = arrival + d.cfg.TimeoutUs

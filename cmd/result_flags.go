@@ -99,6 +99,7 @@ var resultFlagsExempt = map[string]map[string]string{
 		"mooncake-arrival":            "frame.generator.workload.mooncake.arrival.process",
 		"mooncake-rate":               "frame.generator.workload.mooncake.arrival.rate",
 		"mooncake-arrival-smoothness": "frame.generator.workload.mooncake.arrival.smoothness",
+		"mooncake-warmup-sessions":    "frame.generator.workload.mooncake.warmup_sessions",
 	},
 }
 
