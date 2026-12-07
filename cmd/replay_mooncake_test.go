@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -51,6 +52,7 @@ func runMooncakeReplay(t *testing.T, path string, args ...string) []byte {
 		replaySessionMode = origSession
 		mooncakePath, mooncakeFormat, mooncakeBlockSize, mooncakeSpeedup, mooncakeConcurrency = "", "", 0, 0, 0
 		mooncakeArrival, mooncakeRate, mooncakeSmoothness, mooncakeWarmup = "", 0, 0, 0
+		mooncakeNoDelays = false
 		goodputSLOTTFT = ""
 	}()
 	catalogDir := setupKernelTestFixtures(t)
@@ -149,26 +151,27 @@ func TestReplayMooncake_ConcurrencyRunsSessionsInTurn(t *testing.T) {
 // are each refused at startup.
 func TestReplayMooncake_Refusals(t *testing.T) {
 	cases := map[string][]string{
-		"tracev2":     {"--trace-data", "d.csv"},
-		"agentic":     {"--concurrency", "2"},
-		"speedup":     {"--mooncake-speedup", "0"},
-		"format":      {"--mooncake-format", "bogus"},
-		"block size":  {"--mooncake-block-size", "4"},
-		"output ids":  {},
-		"flags alone": {},
-		"rate alone":  {"--mooncake-rate", "2"},
-		"no rate":     {"--mooncake-arrival", "poisson"},
-		"smoothness":  {"--mooncake-arrival", "poisson", "--mooncake-rate", "2", "--mooncake-arrival-smoothness", "2"},
-		"closed loop": {"--mooncake-arrival", "constant", "--mooncake-rate", "2", "--mooncake-concurrency", "1"},
-		"zero rate":   {"--mooncake-arrival", "poisson", "--mooncake-rate", "0"},
-		"NaN rate":    {"--mooncake-arrival", "gamma", "--mooncake-rate", "NaN"},
-		"Inf rate":    {"--mooncake-arrival", "constant", "--mooncake-rate", "Inf"},
-		"process":     {"--mooncake-arrival", "weibull", "--mooncake-rate", "2"},
-		"huge rate":   {"--mooncake-arrival", "constant", "--mooncake-rate", "1e9"},
-		"trace shape": {"--mooncake-arrival-smoothness", "2"},
-		"bad shape":   {"--mooncake-arrival", "gamma", "--mooncake-rate", "2", "--mooncake-arrival-smoothness", "-1"},
-		"warmup <0":   {"--mooncake-warmup-sessions", "-1"},
-		"warmup all":  {"--mooncake-warmup-sessions", "3"},
+		"tracev2":           {"--trace-data", "d.csv"},
+		"agentic":           {"--concurrency", "2"},
+		"speedup":           {"--mooncake-speedup", "0"},
+		"format":            {"--mooncake-format", "bogus"},
+		"block size":        {"--mooncake-block-size", "4"},
+		"output ids":        {},
+		"flags alone":       {},
+		"rate alone":        {"--mooncake-rate", "2"},
+		"no rate":           {"--mooncake-arrival", "poisson"},
+		"smoothness":        {"--mooncake-arrival", "poisson", "--mooncake-rate", "2", "--mooncake-arrival-smoothness", "2"},
+		"closed loop":       {"--mooncake-arrival", "constant", "--mooncake-rate", "2", "--mooncake-concurrency", "1"},
+		"zero rate":         {"--mooncake-arrival", "poisson", "--mooncake-rate", "0"},
+		"NaN rate":          {"--mooncake-arrival", "gamma", "--mooncake-rate", "NaN"},
+		"Inf rate":          {"--mooncake-arrival", "constant", "--mooncake-rate", "Inf"},
+		"process":           {"--mooncake-arrival", "weibull", "--mooncake-rate", "2"},
+		"huge rate":         {"--mooncake-arrival", "constant", "--mooncake-rate", "1e9"},
+		"trace shape":       {"--mooncake-arrival-smoothness", "2"},
+		"bad shape":         {"--mooncake-arrival", "gamma", "--mooncake-rate", "2", "--mooncake-arrival-smoothness", "-1"},
+		"warmup <0":         {"--mooncake-warmup-sessions", "-1"},
+		"warmup all":        {"--mooncake-warmup-sessions", "3"},
+		"no delays speedup": {"--mooncake-concurrency", "1", "--mooncake-ignore-trace-delays", "--mooncake-speedup", "2"},
 	}
 	if name := os.Getenv("BLIS_MOONCAKE_REFUSAL"); name != "" {
 		path := writeMooncakeTestTrace(t)
@@ -189,20 +192,21 @@ func TestReplayMooncake_Refusals(t *testing.T) {
 		"tracev2": "--trace-data does not apply to --mooncake", "agentic": "--concurrency does not apply to --mooncake",
 		"speedup": "ratio must be a finite positive number", "format": "--mooncake-format must be",
 		"block size": "exceeds hash_ids capacity", "output ids": "does not match output_token_ids length",
-		"flags alone": "--mooncake-format requires --mooncake",
-		"rate alone":  "--mooncake-rate requires --mooncake-arrival",
-		"no rate":     "requires --mooncake-rate",
-		"smoothness":  "applies to --mooncake-arrival gamma only",
-		"closed loop": "excludes --mooncake-concurrency",
-		"zero rate":   "rate: must be positive",
-		"NaN rate":    "rate: must be a finite number",
-		"Inf rate":    "rate: must be a finite number",
-		"process":     "--mooncake-arrival must be",
-		"huge rate":   "--mooncake-rate must be between",
-		"trace shape": "--mooncake-arrival-smoothness requires --mooncake-arrival",
-		"bad shape":   "smoothness: must be positive",
-		"warmup <0":   "--mooncake-warmup-sessions must be >= 0",
-		"warmup all":  "leaves no session to measure: the trace has 3 sessions",
+		"flags alone":       "--mooncake-format requires --mooncake",
+		"rate alone":        "--mooncake-rate requires --mooncake-arrival",
+		"no rate":           "requires --mooncake-rate",
+		"smoothness":        "applies to --mooncake-arrival gamma only",
+		"closed loop":       "excludes --mooncake-concurrency",
+		"zero rate":         "rate: must be positive",
+		"NaN rate":          "rate: must be a finite number",
+		"Inf rate":          "rate: must be a finite number",
+		"process":           "--mooncake-arrival must be",
+		"huge rate":         "--mooncake-rate must be between",
+		"trace shape":       "--mooncake-arrival-smoothness requires --mooncake-arrival",
+		"bad shape":         "smoothness: must be positive",
+		"warmup <0":         "--mooncake-warmup-sessions must be >= 0",
+		"warmup all":        "leaves no session to measure: the trace has 3 sessions",
+		"no delays speedup": "--mooncake-speedup has nothing to scale",
 	}
 	for name, w := range want {
 		cmd := exec.Command(os.Args[0], "-test.run=TestReplayMooncake_Refusals")
@@ -249,6 +253,68 @@ func TestReplayMooncake_DrawnSessionStarts(t *testing.T) {
 	if mooncakeRowsByID(t, parseResult(t, string(x)))["mooncake_0_0"].arrival == mooncakeRowsByID(t, parseResult(t, string(z)))["mooncake_0_0"].arrival {
 		t.Error("two seeds drew the same first start")
 	}
+}
+
+// TestReplayMooncake_IgnoreTraceDelays: under a concurrency load or drawn starts,
+// --mooncake-ignore-trace-delays sends every later turn at the tick the previous one ends, and
+// the Result records it. On trace timestamps it does nothing, as aiperf's flag does nothing
+// under fixed-schedule: the Result is the one without the flag, recording false.
+func TestReplayMooncake_IgnoreTraceDelays(t *testing.T) {
+	path := writeMooncakeTestTrace(t)
+	const flag = "--mooncake-ignore-trace-delays"
+	loads := map[string][]string{
+		"concurrency": {"--mooncake-concurrency", "1"},
+		"drawn":       {"--mooncake-arrival", "constant", "--mooncake-rate", "4"},
+	}
+	for name, load := range loads {
+		t.Run(name, func(t *testing.T) {
+			r := parseResult(t, string(runMooncakeReplay(t, path, append(load, flag)...)))
+			if r.Requests.Completed != 9 {
+				t.Fatalf("requests %+v", r.Requests)
+			}
+			rows := mooncakeRowsByID(t, r)
+			for s := range 3 {
+				for k := 1; k < 3; k++ {
+					prev, cur := rows[fmt.Sprintf("mooncake_%d_%d", s, k-1)], rows[fmt.Sprintf("mooncake_%d_%d", s, k)]
+					if prev.end == 0 || cur.arrival != prev.end {
+						t.Errorf("session %d turn %d at %d µs, want the previous turn's end %d", s, k, cur.arrival, prev.end)
+					}
+				}
+			}
+			if !r.Frame.Generator.Workload.Mooncake.IgnoreTraceDelays {
+				t.Error("the Result does not record ignore_trace_delays")
+			}
+			// Without the flag, b (index 1) waits 40 ms after its first turn ends.
+			kept := mooncakeRowsByID(t, parseResult(t, string(runMooncakeReplay(t, path, load...))))
+			if b0, b1 := kept["mooncake_1_0"], kept["mooncake_1_1"]; b1.arrival != b0.end+40_000 {
+				t.Errorf("without the flag b's second turn at %d µs, want first end + 40 ms = %d", b1.arrival, b0.end+40_000)
+			}
+		})
+	}
+	// Only input.options, the record of the flags given, may differ.
+	withoutOptions := func(stdout []byte) (string, []result.Option) {
+		r := parseResult(t, string(stdout))
+		opts := r.Input.Options
+		r.Input.Options = nil
+		data, err := result.Marshal(r, result.FormatJSON)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return withoutRuntimeOrArtifactPaths(t, string(data)), opts
+	}
+	t.Run("trace timestamps", func(t *testing.T) {
+		with, opts := withoutOptions(runMooncakeReplay(t, path, flag))
+		without, _ := withoutOptions(runMooncakeReplay(t, path))
+		if with != without {
+			t.Fatalf("on trace timestamps the flag changed the Result:\n%s", firstDiff(with, without))
+		}
+		if !slices.ContainsFunc(opts, func(o result.Option) bool { return o.Name == "mooncake-ignore-trace-delays" }) {
+			t.Errorf("input.options %+v does not record the flag as given", opts)
+		}
+		if parseResult(t, with).Frame.Generator.Workload.Mooncake.IgnoreTraceDelays {
+			t.Error("a trace-timestamp run recorded ignore_trace_delays: true")
+		}
+	})
 }
 
 // TestReplayMooncake_WarmupSessions: --mooncake-warmup-sessions 1 serves every turn but leaves

@@ -2,7 +2,8 @@ package workload
 
 // The Mooncake replay driver: a port of aisim's WorkloadDriver under its trace and
 // concurrency policies (aisim 7f1309071, crates/core/src/replay/loadgen/driver.rs). A session
-// has at most one turn in flight; turn k+1 is sent delay_after_previous after turn k resolves.
+// has at most one turn in flight; turn k+1 is sent delay_after_previous after turn k resolves,
+// or at once under IgnoreDelays.
 // Under the trace policy (open loop) a session's first turn is sent at its first timestamp;
 // under the concurrency policy N sessions run at a time, admitted in file order.
 
@@ -30,6 +31,9 @@ type MooncakeDriverConfig struct {
 	// left out of the metrics. The order is timestamp order (ties in file order) on trace
 	// timestamps and file order under drawn starts or a concurrency load. 0 measures all.
 	WarmupSessions int
+	// IgnoreDelays sends turn k+1 at the tick turn k resolves, dropping the trace's
+	// delay_after_previous (aiperf --ignore-trace-delays). False keeps the delays.
+	IgnoreDelays bool
 }
 
 // MooncakeStats counts sessions by how far they got.
@@ -143,7 +147,11 @@ func (d *MooncakeDriver) resolve(req *sim.Request, tick int64, completed bool) [
 			n := min(max(req.GeneratedTokens, 0), len(req.OutputTokens))
 			s.history = append(s.history, req.OutputTokens[:n]...)
 		}
-		return []*sim.Request{d.send(i, tick+msToUs(turns[s.next].DelayAfterPreviousMs))}
+		arrival := tick
+		if !d.cfg.IgnoreDelays {
+			arrival += msToUs(turns[s.next].DelayAfterPreviousMs)
+		}
+		return []*sim.Request{d.send(i, arrival)}
 	}
 	s.history = nil
 	d.stats.Finished++

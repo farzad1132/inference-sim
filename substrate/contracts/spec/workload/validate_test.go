@@ -181,13 +181,15 @@ func mooncakeRef() *MooncakeRef {
 
 func TestMooncakeBindingPasses(t *testing.T) {
 	for name, m := range map[string]*MooncakeRef{
-		"open loop":   mooncakeRef(),
-		"delta":       {Data: "t.jsonl", Format: MooncakeDelta, BlockSize: 512, Speedup: 2.5},
-		"concurrency": {Data: "t.jsonl", Format: MooncakeFull, BlockSize: 512, Speedup: 2, Concurrency: 4},
-		"poisson":     {Data: "t.jsonl", Format: MooncakeFull, BlockSize: 512, Speedup: 1, Arrival: &MooncakeArrival{Process: MooncakePoisson, Rate: 2}},
-		"gamma":       {Data: "t.jsonl", Format: MooncakeFull, BlockSize: 512, Speedup: 1, Arrival: &MooncakeArrival{Process: MooncakeGamma, Rate: 2, Smoothness: 0.5}},
-		"constant":    {Data: "t.jsonl", Format: MooncakeFull, BlockSize: 512, Speedup: 1, Arrival: &MooncakeArrival{Process: MooncakeConstant, Rate: 0.1}},
-		"warm-up":     {Data: "t.jsonl", Format: MooncakeFull, BlockSize: 512, Speedup: 1, Concurrency: 4, WarmupSessions: 8},
+		"open loop":              mooncakeRef(),
+		"delta":                  {Data: "t.jsonl", Format: MooncakeDelta, BlockSize: 512, Speedup: 2.5},
+		"concurrency":            {Data: "t.jsonl", Format: MooncakeFull, BlockSize: 512, Speedup: 2, Concurrency: 4},
+		"poisson":                {Data: "t.jsonl", Format: MooncakeFull, BlockSize: 512, Speedup: 1, Arrival: &MooncakeArrival{Process: MooncakePoisson, Rate: 2}},
+		"gamma":                  {Data: "t.jsonl", Format: MooncakeFull, BlockSize: 512, Speedup: 1, Arrival: &MooncakeArrival{Process: MooncakeGamma, Rate: 2, Smoothness: 0.5}},
+		"constant":               {Data: "t.jsonl", Format: MooncakeFull, BlockSize: 512, Speedup: 1, Arrival: &MooncakeArrival{Process: MooncakeConstant, Rate: 0.1}},
+		"warm-up":                {Data: "t.jsonl", Format: MooncakeFull, BlockSize: 512, Speedup: 1, Concurrency: 4, WarmupSessions: 8},
+		"no delays, concurrency": {Data: "t.jsonl", Format: MooncakeFull, BlockSize: 512, Speedup: 1, Concurrency: 4, IgnoreTraceDelays: true},
+		"no delays, drawn":       {Data: "t.jsonl", Format: MooncakeFull, BlockSize: 512, Speedup: 1, Arrival: &MooncakeArrival{Process: MooncakePoisson, Rate: 2}, IgnoreTraceDelays: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if p := (&Binding{Mooncake: m}).Validate(); !p.OK() {
@@ -231,6 +233,7 @@ func TestMooncakeRefRejects(t *testing.T) {
 			m.Arrival = &MooncakeArrival{Process: MooncakePoisson, Rate: 1, Smoothness: 2}
 		}},
 		{"negative warm-up sessions", func(m *MooncakeRef) { m.WarmupSessions = -1 }},
+		{"no delays on trace timestamps", func(m *MooncakeRef) { m.IgnoreTraceDelays = true }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -250,8 +253,8 @@ func TestMooncakeArrivalYAML(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(out), "arrival") || strings.Contains(string(out), "warmup") {
-		t.Fatalf("a nil arrival or a zero warm-up count was written:\n%s", out)
+	if strings.Contains(string(out), "arrival") || strings.Contains(string(out), "warmup") || strings.Contains(string(out), "ignore_trace_delays") {
+		t.Fatalf("a nil arrival, a zero warm-up count or a false ignore_trace_delays was written:\n%s", out)
 	}
 	m := mooncakeRef()
 	m.Arrival = &MooncakeArrival{Process: MooncakeGamma, Rate: 2.5, Smoothness: 0.5}

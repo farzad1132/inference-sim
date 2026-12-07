@@ -196,6 +196,10 @@ type MooncakeRef struct {
 	// WarmupSessions is the number of sessions, counted in the order their first turns are
 	// sent, whose requests are served but left out of the metrics. Zero measures every session.
 	WarmupSessions int `yaml:"warmup_sessions,omitempty"`
+	// IgnoreTraceDelays sends each later turn as soon as the previous one resolves, dropping
+	// the trace's inter-turn delays (aiperf --ignore-trace-delays). It records the effective
+	// value: true only with Concurrency or Arrival, since trace-timestamp starts ignore it.
+	IgnoreTraceDelays bool `yaml:"ignore_trace_delays,omitempty"`
 }
 
 // MooncakeArrivalProcess is the random process that draws the gaps between session starts.

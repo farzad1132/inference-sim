@@ -27,11 +27,12 @@ var (
 	mooncakeRate        float64
 	mooncakeSmoothness  float64
 	mooncakeWarmup      int
+	mooncakeNoDelays    bool
 )
 
 // mooncakeFlags are the flags that apply only with --mooncake.
 var mooncakeFlags = []string{"mooncake-format", "mooncake-block-size", "mooncake-speedup", "mooncake-concurrency",
-	"mooncake-arrival", "mooncake-rate", "mooncake-arrival-smoothness", "mooncake-warmup-sessions"}
+	"mooncake-arrival", "mooncake-rate", "mooncake-arrival-smoothness", "mooncake-warmup-sessions", "mooncake-ignore-trace-delays"}
 
 // mooncakeTraceArrival is --mooncake-arrival's default: each session starts at its timestamp.
 const mooncakeTraceArrival = "trace"
@@ -40,11 +41,12 @@ func registerMooncakeReplayFlags(c *cobra.Command) {
 	c.Flags().StringVar(&mooncakePath, "mooncake", "", "Replay a Mooncake JSONL trace (aisim's trace format: session_id, input_length, output_length, hash_ids, timestamp, delay per row) instead of a TraceV2 file. Excludes --trace-header/--trace-data/--session-mode and the agentic flags")
 	c.Flags().StringVar(&mooncakeFormat, "mooncake-format", string(workload.MooncakeFull), `With --mooncake: "mooncake" (each turn's prompt is its own blocks) or "mooncake-delta" (each turn's prompt is the session's earlier prompts and completed outputs, then its own blocks)`)
 	c.Flags().IntVar(&mooncakeBlockSize, "mooncake-block-size", simworkload.MooncakeDefaultBlockSize, "With --mooncake: the prompt tokens one hash id stands for")
-	c.Flags().Float64Var(&mooncakeSpeedup, "mooncake-speedup", 1.0, "With --mooncake: divide every first-arrival timestamp and inter-turn delay by this (a concurrency load or a --mooncake-arrival process ignores first arrivals but still scales delays)")
+	c.Flags().Float64Var(&mooncakeSpeedup, "mooncake-speedup", 1.0, "With --mooncake: divide every first-arrival timestamp and inter-turn delay by this (a concurrency load or a --mooncake-arrival process ignores first arrivals but still scales delays, so it is refused with --mooncake-ignore-trace-delays)")
 	c.Flags().IntVar(&mooncakeConcurrency, "mooncake-concurrency", 0, "With --mooncake: run this many sessions at a time, admitted in file order, timestamps ignored (closed loop); 0 sends each session's first turn at its timestamp (open loop)")
-	c.Flags().StringVar(&mooncakeArrival, "mooncake-arrival", mooncakeTraceArrival, `With --mooncake: when sessions start. "trace" starts each at its timestamp; "poisson", "gamma" or "constant" ignore the timestamps and draw the gaps between session starts, in file order, at --mooncake-rate (aiperf's request-rate mode with --continuation-dispatch direct). Later turns keep their trace delays either way`)
+	c.Flags().StringVar(&mooncakeArrival, "mooncake-arrival", mooncakeTraceArrival, `With --mooncake: when sessions start. "trace" starts each at its timestamp; "poisson", "gamma" or "constant" ignore the timestamps and draw the gaps between session starts, in file order, at --mooncake-rate (aiperf's request-rate mode with --continuation-dispatch direct). Later turns keep their trace delays either way, unless --mooncake-ignore-trace-delays`)
 	c.Flags().Float64Var(&mooncakeRate, "mooncake-rate", 0, "With --mooncake-arrival poisson|gamma|constant: mean session starts per second, from 1e-6 to 1e6")
 	c.Flags().IntVar(&mooncakeWarmup, "mooncake-warmup-sessions", 0, "With --mooncake: serve the first N sessions to start (timestamp order on trace timestamps, file order otherwise) but leave every one of their requests out of the metrics; the window starts at the first measured arrival. One phase, no hand-off: warm-up sessions keep loading the server while measured ones start. Take N >= the concurrency in closed loop, about rate x session lifetime in open loop. Must be below the session count")
+	c.Flags().BoolVar(&mooncakeNoDelays, "mooncake-ignore-trace-delays", false, "With --mooncake-concurrency or --mooncake-arrival poisson|gamma|constant: send each later turn of a session as soon as the previous one resolves, dropping the trace's inter-turn delays (aiperf --ignore-trace-delays). No effect when the trace's timestamps start the sessions, as aiperf's flag does nothing under fixed-schedule")
 	c.Flags().Float64Var(&mooncakeSmoothness, "mooncake-arrival-smoothness", 1, "With --mooncake-arrival gamma: the Gamma shape of the gaps (aiperf --arrival-smoothness): 1 is Poisson, below 1 burstier, above 1 smoother")
 }
 
@@ -92,6 +94,15 @@ func buildMooncakeRun(cmd *cobra.Command) (*mooncakeRun, []*sim.Request) {
 		logrus.Fatalf("--mooncake-warmup-sessions must be >= 0, got %d", mooncakeWarmup)
 	}
 	arrival := mooncakeArrivalSpec(cmd)
+	// As in aiperf, the flag has no effect when the trace's timestamps start the sessions.
+	ignoreDelays := mooncakeNoDelays && (mooncakeConcurrency > 0 || arrival != nil)
+	if mooncakeNoDelays && !ignoreDelays {
+		logrus.Warnf("--mooncake-ignore-trace-delays has no effect with trace-timestamp session starts: pass --mooncake-concurrency or --mooncake-arrival poisson|gamma|constant (aiperf's flag likewise does nothing under fixed-schedule)")
+	}
+	// Under a concurrency load or drawn starts the speedup scales only the delays (R1).
+	if ignoreDelays && cmd.Flags().Changed("mooncake-speedup") {
+		logrus.Fatalf("--mooncake-speedup has nothing to scale with --mooncake-ignore-trace-delays: the load ignores first arrivals and the flag drops the delays")
+	}
 	t0 := time.Now()
 	tr, err := simworkload.LoadMooncakeTrace(mooncakePath, mooncakeBlockSize)
 	if err != nil {
@@ -119,6 +130,7 @@ func buildMooncakeRun(cmd *cobra.Command) (*mooncakeRun, []*sim.Request) {
 		Concurrency:    mooncakeConcurrency,
 		TimeoutUs:      mooncakeTimeoutUs(cmd),
 		WarmupSessions: mooncakeWarmup,
+		IgnoreDelays:   ignoreDelays,
 	})
 	if err != nil {
 		if mooncakeWarmup >= len(tr.Sessions) {
@@ -131,7 +143,7 @@ func buildMooncakeRun(cmd *cobra.Command) (*mooncakeRun, []*sim.Request) {
 	ref := &workload.MooncakeRef{
 		Data: artifactRef(mooncakePath), SHA256: digest, Rows: tr.Rows, Format: format,
 		BlockSize: tr.BlockSize, Speedup: mooncakeSpeedup, Concurrency: mooncakeConcurrency,
-		Arrival: arrival, WarmupSessions: mooncakeWarmup,
+		Arrival: arrival, WarmupSessions: mooncakeWarmup, IgnoreTraceDelays: ignoreDelays,
 	}
 	return &mooncakeRun{ref: ref, trace: tr, driver: drv}, initial
 }

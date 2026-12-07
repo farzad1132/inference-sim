@@ -2630,6 +2630,9 @@
           ],
           "type": "string"
         },
+        "ignore_trace_delays": {
+          "type": "boolean"
+        },
         "rows": {
           "type": "integer"
         },

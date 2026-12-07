@@ -76,6 +76,9 @@ func (m *MooncakeRef) Validate() *validate.Problems {
 	if m.WarmupSessions < 0 {
 		p.Field("warmup_sessions", "must not be negative")
 	}
+	if m.IgnoreTraceDelays && m.Concurrency <= 0 && m.Arrival == nil {
+		p.Field("ignore_trace_delays", "requires concurrency or arrival: trace-timestamp session starts keep the trace delays")
+	}
 	return p
 }
 
