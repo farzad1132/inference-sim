@@ -195,6 +195,7 @@ var requiredKeys = map[string][]string{
 	"workload.InferencePerfSpec":  {"shared_prefix", "stages"},
 	"workload.LifecycleSpec":      {"windows"},
 	"workload.MooncakeRef":        {"block_size", "data", "format", "speedup"},
+	"workload.MooncakeArrival":    {"process", "rate"},
 	"workload.MultiTurnSpec":      {"max_rounds", "think_time_us"},
 	"workload.MultimodalSpec":     {"audio_count_distribution", "audio_distribution", "image_count_distribution", "image_distribution", "text_distribution", "video_count_distribution", "video_distribution"},
 	"workload.NetworkSpec":        {"rtt_ms"},

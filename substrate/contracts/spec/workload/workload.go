@@ -190,6 +190,35 @@ type MooncakeRef struct {
 	// Concurrency is the number of sessions run at a time; zero sends each session's first
 	// turn at its timestamp (open loop).
 	Concurrency int `yaml:"concurrency,omitempty"`
+	// Arrival, when set, replaces the trace's session starts with draws from a random
+	// process (open loop); nil starts each session at its timestamp. Excludes Concurrency.
+	Arrival *MooncakeArrival `yaml:"arrival,omitempty"`
+}
+
+// MooncakeArrivalProcess is the random process that draws the gaps between session starts.
+type MooncakeArrivalProcess string
+
+const (
+	// MooncakePoisson: exponential gaps of mean 1/rate.
+	MooncakePoisson MooncakeArrivalProcess = "poisson"
+	// MooncakeGamma: Gamma gaps of shape smoothness and mean 1/rate.
+	MooncakeGamma MooncakeArrivalProcess = "gamma"
+	// MooncakeConstant: every gap is 1/rate.
+	MooncakeConstant MooncakeArrivalProcess = "constant"
+)
+
+// MooncakeArrival draws a Mooncake replay's session starts, in file order, the way aiperf's
+// request-rate mode does with --continuation-dispatch direct: the first session starts one
+// gap after time zero, and each later session one gap after the one before. A session's
+// later turns keep their trace delays, counted from the previous turn's completion.
+type MooncakeArrival struct {
+	// Process is poisson, gamma or constant.
+	Process MooncakeArrivalProcess `yaml:"process"`
+	// Rate is the mean number of session starts per second.
+	Rate float64 `yaml:"rate"`
+	// Smoothness is the Gamma shape (aiperf --arrival-smoothness): 1 is Poisson, below 1
+	// burstier, above 1 smoother. Set for gamma only.
+	Smoothness float64 `yaml:"smoothness,omitempty"`
 }
 
 // TraceRef references a BLIS trace (contracts/spec/trace) by PATH, never by value. A real trace is a

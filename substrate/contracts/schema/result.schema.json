@@ -2584,9 +2584,36 @@
       ],
       "type": "object"
     },
+    "workload.MooncakeArrival": {
+      "additionalProperties": false,
+      "properties": {
+        "process": {
+          "enum": [
+            "poisson",
+            "gamma",
+            "constant"
+          ],
+          "type": "string"
+        },
+        "rate": {
+          "type": "number"
+        },
+        "smoothness": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "process",
+        "rate"
+      ],
+      "type": "object"
+    },
     "workload.MooncakeRef": {
       "additionalProperties": false,
       "properties": {
+        "arrival": {
+          "$ref": "#/$defs/workload.MooncakeArrival"
+        },
         "block_size": {
           "type": "integer"
         },

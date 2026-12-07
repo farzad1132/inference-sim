@@ -3,7 +3,10 @@ package workload
 import (
 	"github.com/inference-sim/inference-sim/substrate/contracts/spec/trace"
 	"math"
+	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 func chatbot() *Shape {
@@ -181,6 +184,9 @@ func TestMooncakeBindingPasses(t *testing.T) {
 		"open loop":   mooncakeRef(),
 		"delta":       {Data: "t.jsonl", Format: MooncakeDelta, BlockSize: 512, Speedup: 2.5},
 		"concurrency": {Data: "t.jsonl", Format: MooncakeFull, BlockSize: 512, Speedup: 2, Concurrency: 4},
+		"poisson":     {Data: "t.jsonl", Format: MooncakeFull, BlockSize: 512, Speedup: 1, Arrival: &MooncakeArrival{Process: MooncakePoisson, Rate: 2}},
+		"gamma":       {Data: "t.jsonl", Format: MooncakeFull, BlockSize: 512, Speedup: 1, Arrival: &MooncakeArrival{Process: MooncakeGamma, Rate: 2, Smoothness: 0.5}},
+		"constant":    {Data: "t.jsonl", Format: MooncakeFull, BlockSize: 512, Speedup: 1, Arrival: &MooncakeArrival{Process: MooncakeConstant, Rate: 0.1}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if p := (&Binding{Mooncake: m}).Validate(); !p.OK() {
@@ -208,6 +214,21 @@ func TestMooncakeRefRejects(t *testing.T) {
 		{"negative speedup", func(m *MooncakeRef) { m.Speedup = -1 }},
 		{"non-finite speedup", func(m *MooncakeRef) { m.Speedup = math.Inf(1) }},
 		{"negative concurrency", func(m *MooncakeRef) { m.Concurrency = -1 }},
+		{"arrival with concurrency", func(m *MooncakeRef) {
+			m.Concurrency = 2
+			m.Arrival = &MooncakeArrival{Process: MooncakePoisson, Rate: 1}
+		}},
+		{"unknown arrival process", func(m *MooncakeRef) { m.Arrival = &MooncakeArrival{Process: "weibull", Rate: 1} }},
+		{"no arrival process", func(m *MooncakeRef) { m.Arrival = &MooncakeArrival{Rate: 1} }},
+		{"zero arrival rate", func(m *MooncakeRef) { m.Arrival = &MooncakeArrival{Process: MooncakePoisson} }},
+		{"non-finite arrival rate", func(m *MooncakeRef) { m.Arrival = &MooncakeArrival{Process: MooncakePoisson, Rate: math.NaN()} }},
+		{"gamma without smoothness", func(m *MooncakeRef) { m.Arrival = &MooncakeArrival{Process: MooncakeGamma, Rate: 1} }},
+		{"non-finite smoothness", func(m *MooncakeRef) {
+			m.Arrival = &MooncakeArrival{Process: MooncakeGamma, Rate: 1, Smoothness: math.Inf(1)}
+		}},
+		{"smoothness on poisson", func(m *MooncakeRef) {
+			m.Arrival = &MooncakeArrival{Process: MooncakePoisson, Rate: 1, Smoothness: 2}
+		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -217,5 +238,29 @@ func TestMooncakeRefRejects(t *testing.T) {
 				t.Fatal("expected rejection, got none")
 			}
 		})
+	}
+}
+
+// A trace-timestamp replay records no arrival key, so its Results keep their bytes; a drawn
+// one round-trips.
+func TestMooncakeArrivalYAML(t *testing.T) {
+	out, err := yaml.Marshal(mooncakeRef())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(out), "arrival") {
+		t.Fatalf("a nil arrival was written:\n%s", out)
+	}
+	m := mooncakeRef()
+	m.Arrival = &MooncakeArrival{Process: MooncakeGamma, Rate: 2.5, Smoothness: 0.5}
+	if out, err = yaml.Marshal(m); err != nil {
+		t.Fatal(err)
+	}
+	var back MooncakeRef
+	if err := yaml.Unmarshal(out, &back); err != nil {
+		t.Fatal(err)
+	}
+	if back.Arrival == nil || *back.Arrival != *m.Arrival {
+		t.Fatalf("arrival round-tripped to %+v from:\n%s", back.Arrival, out)
 	}
 }

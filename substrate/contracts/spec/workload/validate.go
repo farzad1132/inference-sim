@@ -67,6 +67,33 @@ func (m *MooncakeRef) Validate() *validate.Problems {
 	if m.Concurrency < 0 {
 		p.Field("concurrency", "must not be negative")
 	}
+	if m.Arrival != nil {
+		if m.Concurrency > 0 {
+			p.Field("arrival", "excludes concurrency: a drawn session start is an open-loop arrival")
+		}
+		p.Merge("arrival", m.Arrival.Validate())
+	}
+	return p
+}
+
+// Validate performs field-level validation of a Mooncake session-arrival process.
+func (a *MooncakeArrival) Validate() *validate.Problems {
+	p := &validate.Problems{}
+	switch a.Process {
+	case MooncakePoisson, MooncakeGamma, MooncakeConstant:
+	default:
+		p.Field("process", "%q is not %q, %q or %q", a.Process, MooncakePoisson, MooncakeGamma, MooncakeConstant)
+	}
+	if p.FiniteField("rate", a.Rate) && a.Rate <= 0 {
+		p.Field("rate", "must be positive: session starts per second")
+	}
+	if a.Process == MooncakeGamma {
+		if p.FiniteField("smoothness", a.Smoothness) && a.Smoothness <= 0 {
+			p.Field("smoothness", "must be positive: the Gamma shape")
+		}
+	} else if a.Smoothness != 0 {
+		p.Field("smoothness", "applies to %q only", MooncakeGamma)
+	}
 	return p
 }
 

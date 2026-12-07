@@ -49,6 +49,7 @@ func runMooncakeReplay(t *testing.T, path string, args ...string) []byte {
 		restore.restore()
 		replaySessionMode = origSession
 		mooncakePath, mooncakeFormat, mooncakeBlockSize, mooncakeSpeedup, mooncakeConcurrency = "", "", 0, 0, 0
+		mooncakeArrival, mooncakeRate, mooncakeSmoothness = "", 0, 0
 	}()
 	catalogDir := setupKernelTestFixtures(t)
 	testCmd := &cobra.Command{}
@@ -152,6 +153,17 @@ func TestReplayMooncake_Refusals(t *testing.T) {
 		"block size":  {"--mooncake-block-size", "4"},
 		"output ids":  {},
 		"flags alone": {},
+		"rate alone":  {"--mooncake-rate", "2"},
+		"no rate":     {"--mooncake-arrival", "poisson"},
+		"smoothness":  {"--mooncake-arrival", "poisson", "--mooncake-rate", "2", "--mooncake-arrival-smoothness", "2"},
+		"closed loop": {"--mooncake-arrival", "constant", "--mooncake-rate", "2", "--mooncake-concurrency", "1"},
+		"zero rate":   {"--mooncake-arrival", "poisson", "--mooncake-rate", "0"},
+		"NaN rate":    {"--mooncake-arrival", "gamma", "--mooncake-rate", "NaN"},
+		"Inf rate":    {"--mooncake-arrival", "constant", "--mooncake-rate", "Inf"},
+		"process":     {"--mooncake-arrival", "weibull", "--mooncake-rate", "2"},
+		"huge rate":   {"--mooncake-arrival", "constant", "--mooncake-rate", "1e9"},
+		"trace shape": {"--mooncake-arrival-smoothness", "2"},
+		"bad shape":   {"--mooncake-arrival", "gamma", "--mooncake-rate", "2", "--mooncake-arrival-smoothness", "-1"},
 	}
 	if name := os.Getenv("BLIS_MOONCAKE_REFUSAL"); name != "" {
 		path := writeMooncakeTestTrace(t)
@@ -173,6 +185,17 @@ func TestReplayMooncake_Refusals(t *testing.T) {
 		"speedup": "ratio must be a finite positive number", "format": "--mooncake-format must be",
 		"block size": "exceeds hash_ids capacity", "output ids": "does not match output_token_ids length",
 		"flags alone": "--mooncake-format requires --mooncake",
+		"rate alone":  "--mooncake-rate requires --mooncake-arrival",
+		"no rate":     "requires --mooncake-rate",
+		"smoothness":  "applies to --mooncake-arrival gamma only",
+		"closed loop": "excludes --mooncake-concurrency",
+		"zero rate":   "rate: must be positive",
+		"NaN rate":    "rate: must be a finite number",
+		"Inf rate":    "rate: must be a finite number",
+		"process":     "--mooncake-arrival must be",
+		"huge rate":   "--mooncake-rate must be between",
+		"trace shape": "--mooncake-arrival-smoothness requires --mooncake-arrival",
+		"bad shape":   "smoothness: must be positive",
 	}
 	for name, w := range want {
 		cmd := exec.Command(os.Args[0], "-test.run=TestReplayMooncake_Refusals")
@@ -181,6 +204,43 @@ func TestReplayMooncake_Refusals(t *testing.T) {
 		if err == nil || !strings.Contains(string(out), w) {
 			t.Errorf("%s: want a fatal refusal mentioning %q, got err=%v\n%s", name, w, err, out)
 		}
+	}
+}
+
+// TestReplayMooncake_DrawnSessionStarts: with --mooncake-arrival the trace's timestamps are
+// ignored; sessions start in file order at drawn times (one constant gap apart under
+// constant), the same seed reproduces the Result, another seed moves the starts, later turns
+// keep their delays, and the Result records the process.
+func TestReplayMooncake_DrawnSessionStarts(t *testing.T) {
+	path := writeMooncakeTestTrace(t)
+	a := runMooncakeReplay(t, path, "--mooncake-arrival", "constant", "--mooncake-rate", "4")
+	r := parseResult(t, string(a))
+	if r.Requests.Completed != 9 {
+		t.Fatalf("requests %+v", r.Requests)
+	}
+	rows := mooncakeRowsByID(t, r)
+	for s, want := range []int64{250_000, 500_000, 750_000} {
+		if got := rows[fmt.Sprintf("mooncake_%d_0", s)].arrival; got != want {
+			t.Errorf("session %d starts at %d µs, want %d", s, got, want)
+		}
+	}
+	// Session b (index 1) waits 40 ms after its first turn ends, inferred from timestamps.
+	if b0, b1 := rows["mooncake_1_0"], rows["mooncake_1_1"]; b1.arrival != b0.end+40_000 {
+		t.Errorf("b's second turn at %d µs, want first end + 40 ms = %d", b1.arrival, b0.end+40_000)
+	}
+	m := r.Frame.Generator.Workload.Mooncake
+	if m.Arrival == nil || m.Arrival.Process != "constant" || m.Arrival.Rate != 4 {
+		t.Fatalf("recorded arrival %+v", m.Arrival)
+	}
+	gamma := []string{"--mooncake-arrival", "gamma", "--mooncake-rate", "50", "--mooncake-arrival-smoothness", "0.5"}
+	x := runMooncakeReplay(t, path, append(gamma, "--seed", "3")...)
+	y := runMooncakeReplay(t, path, append(gamma, "--seed", "3")...)
+	if withoutRuntimeOrArtifactPaths(t, string(x)) != withoutRuntimeOrArtifactPaths(t, string(y)) {
+		t.Fatal("the same seed gave different Results")
+	}
+	z := runMooncakeReplay(t, path, append(gamma, "--seed", "4")...)
+	if mooncakeRowsByID(t, parseResult(t, string(x)))["mooncake_0_0"].arrival == mooncakeRowsByID(t, parseResult(t, string(z)))["mooncake_0_0"].arrival {
+		t.Error("two seeds drew the same first start")
 	}
 }
 

@@ -23,17 +23,27 @@ var (
 	mooncakeBlockSize   int
 	mooncakeSpeedup     float64
 	mooncakeConcurrency int
+	mooncakeArrival     string
+	mooncakeRate        float64
+	mooncakeSmoothness  float64
 )
 
 // mooncakeFlags are the flags that apply only with --mooncake.
-var mooncakeFlags = []string{"mooncake-format", "mooncake-block-size", "mooncake-speedup", "mooncake-concurrency"}
+var mooncakeFlags = []string{"mooncake-format", "mooncake-block-size", "mooncake-speedup", "mooncake-concurrency",
+	"mooncake-arrival", "mooncake-rate", "mooncake-arrival-smoothness"}
+
+// mooncakeTraceArrival is --mooncake-arrival's default: each session starts at its timestamp.
+const mooncakeTraceArrival = "trace"
 
 func registerMooncakeReplayFlags(c *cobra.Command) {
 	c.Flags().StringVar(&mooncakePath, "mooncake", "", "Replay a Mooncake JSONL trace (aisim's trace format: session_id, input_length, output_length, hash_ids, timestamp, delay per row) instead of a TraceV2 file. Excludes --trace-header/--trace-data/--session-mode and the agentic flags")
 	c.Flags().StringVar(&mooncakeFormat, "mooncake-format", string(workload.MooncakeFull), `With --mooncake: "mooncake" (each turn's prompt is its own blocks) or "mooncake-delta" (each turn's prompt is the session's earlier prompts and completed outputs, then its own blocks)`)
 	c.Flags().IntVar(&mooncakeBlockSize, "mooncake-block-size", simworkload.MooncakeDefaultBlockSize, "With --mooncake: the prompt tokens one hash id stands for")
-	c.Flags().Float64Var(&mooncakeSpeedup, "mooncake-speedup", 1.0, "With --mooncake: divide every first-arrival timestamp and inter-turn delay by this (a concurrency load ignores first arrivals but still scales delays)")
+	c.Flags().Float64Var(&mooncakeSpeedup, "mooncake-speedup", 1.0, "With --mooncake: divide every first-arrival timestamp and inter-turn delay by this (a concurrency load or a --mooncake-arrival process ignores first arrivals but still scales delays)")
 	c.Flags().IntVar(&mooncakeConcurrency, "mooncake-concurrency", 0, "With --mooncake: run this many sessions at a time, admitted in file order, timestamps ignored (closed loop); 0 sends each session's first turn at its timestamp (open loop)")
+	c.Flags().StringVar(&mooncakeArrival, "mooncake-arrival", mooncakeTraceArrival, `With --mooncake: when sessions start. "trace" starts each at its timestamp; "poisson", "gamma" or "constant" ignore the timestamps and draw the gaps between session starts, in file order, at --mooncake-rate (aiperf's request-rate mode with --continuation-dispatch direct). Later turns keep their trace delays either way`)
+	c.Flags().Float64Var(&mooncakeRate, "mooncake-rate", 0, "With --mooncake-arrival poisson|gamma|constant: mean session starts per second, from 1e-6 to 1e6")
+	c.Flags().Float64Var(&mooncakeSmoothness, "mooncake-arrival-smoothness", 1, "With --mooncake-arrival gamma: the Gamma shape of the gaps (aiperf --arrival-smoothness): 1 is Poisson, below 1 burstier, above 1 smoother")
 }
 
 func mooncakeRequested() bool { return mooncakePath != "" }
@@ -76,6 +86,7 @@ func buildMooncakeRun(cmd *cobra.Command) (*mooncakeRun, []*sim.Request) {
 	if mooncakeConcurrency < 0 {
 		logrus.Fatalf("--mooncake-concurrency must be >= 0, got %d", mooncakeConcurrency)
 	}
+	arrival := mooncakeArrivalSpec(cmd)
 	t0 := time.Now()
 	tr, err := simworkload.LoadMooncakeTrace(mooncakePath, mooncakeBlockSize)
 	if err != nil {
@@ -85,6 +96,14 @@ func buildMooncakeRun(cmd *cobra.Command) (*mooncakeRun, []*sim.Request) {
 	tr.NormalizeSessionStarts()
 	if err := tr.SpeedUp(mooncakeSpeedup); err != nil {
 		logrus.Fatalf("--mooncake-speedup: %v", err)
+	}
+	if arrival != nil {
+		s, err := simworkload.NewMooncakeArrivalSampler(string(arrival.Process), arrival.Rate, arrival.Smoothness)
+		if err != nil {
+			logrus.Fatalf("--mooncake-arrival: %v", err)
+		}
+		tr.DrawSessionStarts(s, sim.NewStream(seed, sim.StreamName{Component: "workload/mooncake", Purpose: "session-starts"}))
+		logrus.Infof("mooncake replay: session starts drawn from %s at %g sessions/s; trace timestamps ignored", arrival.Process, arrival.Rate)
 	}
 	digest, err := fileDigest(mooncakePath)
 	if err != nil {
@@ -103,8 +122,49 @@ func buildMooncakeRun(cmd *cobra.Command) (*mooncakeRun, []*sim.Request) {
 	ref := &workload.MooncakeRef{
 		Data: artifactRef(mooncakePath), SHA256: digest, Rows: tr.Rows, Format: format,
 		BlockSize: tr.BlockSize, Speedup: mooncakeSpeedup, Concurrency: mooncakeConcurrency,
+		Arrival: arrival,
 	}
 	return &mooncakeRun{ref: ref, trace: tr, driver: drv}, initial
+}
+
+// mooncakeArrivalSpec is the session-arrival process the flags ask for, nil for "trace". It
+// refuses a rate or smoothness given where it does not apply, and a process with a
+// concurrency load (R1).
+func mooncakeArrivalSpec(cmd *cobra.Command) *workload.MooncakeArrival {
+	if mooncakeArrival == mooncakeTraceArrival {
+		for _, f := range []string{"mooncake-rate", "mooncake-arrival-smoothness"} {
+			if cmd.Flags().Changed(f) {
+				logrus.Fatalf("--%s requires --mooncake-arrival poisson|gamma|constant", f)
+			}
+		}
+		return nil
+	}
+	a := &workload.MooncakeArrival{Process: workload.MooncakeArrivalProcess(mooncakeArrival), Rate: mooncakeRate}
+	switch a.Process {
+	case workload.MooncakePoisson, workload.MooncakeConstant:
+		if cmd.Flags().Changed("mooncake-arrival-smoothness") {
+			logrus.Fatalf("--mooncake-arrival-smoothness applies to --mooncake-arrival gamma only")
+		}
+	case workload.MooncakeGamma:
+		a.Smoothness = mooncakeSmoothness
+	default:
+		logrus.Fatalf("--mooncake-arrival must be %q, %q, %q or %q, got %q", mooncakeTraceArrival,
+			workload.MooncakePoisson, workload.MooncakeGamma, workload.MooncakeConstant, mooncakeArrival)
+	}
+	if !cmd.Flags().Changed("mooncake-rate") {
+		logrus.Fatalf("--mooncake-arrival %s requires --mooncake-rate (session starts per second)", mooncakeArrival)
+	}
+	if mooncakeConcurrency > 0 {
+		logrus.Fatalf("--mooncake-arrival %s excludes --mooncake-concurrency: drawn session starts are open loop", mooncakeArrival)
+	}
+	if p := a.Validate(); !p.OK() {
+		logrus.Fatalf("--mooncake-arrival: %s", p.Error())
+	}
+	if a.Rate < simworkload.MooncakeMinArrivalRate || a.Rate > simworkload.MooncakeMaxArrivalRate {
+		logrus.Fatalf("--mooncake-rate must be between %g and %g sessions per second, got %g",
+			simworkload.MooncakeMinArrivalRate, simworkload.MooncakeMaxArrivalRate, a.Rate)
+	}
+	return a
 }
 
 // mooncakeTimeoutUs is the client deadline in µs: none unless --timeout is set, as aisim
