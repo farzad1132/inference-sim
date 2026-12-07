@@ -1,7 +1,13 @@
 # ~/aisim/inputs/configs/prediction.yaml: synthetic 1024 in / 128 out, 10 concurrent users, 100 requests.
 # Token counts are fixed (stdev 0).
 command: run
-args: [--scenario, gemma-4-26b-a4b-rtx6000pro-fp8-vllm-tp1.yaml, --scenarios, ../scenarios,
-       --concurrency, 10, --num-requests, 100,
-       --prompt-tokens, 1024, --prompt-tokens-stdev, 0,
-       --output-tokens, 128, --output-tokens-stdev, 0]
+args: [
+  --scenario, gemma-4-26b-a4b-rtx6000pro-fp8-vllm-tp1.yaml,
+  --scenarios, ../scenarios,
+  --concurrency, 10,
+  --num-requests, 100,
+  --prompt-tokens, 1024,
+  --prompt-tokens-stdev, 0,
+  --output-tokens, 128,
+  --output-tokens-stdev, 0,
+]
