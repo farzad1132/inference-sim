@@ -1,0 +1,9 @@
+# Open loop on the no-salt baseline trace: sessions start at Poisson-drawn times, 1 session/s,
+# in file order (aiperf --no-fixed-schedule --request-rate 1 --arrival-pattern poisson
+# --continuation-dispatch direct); each later turn is sent its trace delay after the previous
+# one completes. The trace's timestamps are ignored. A sweep replaces --mooncake-rate.
+command: replay
+args: [--scenario, gemma-4-26b-a4b-rtx6000pro-fp8-vllm-tp1.yaml, --scenarios, ../scenarios,
+       --mooncake, ../traces/31_10_2026_mooncake_npc_replay_pr354.no_salt.hashed_b64.jsonl,
+       --mooncake-format, mooncake, --mooncake-block-size, 64,
+       --mooncake-arrival, poisson, --mooncake-rate, 1]

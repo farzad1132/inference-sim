@@ -148,3 +148,6 @@ docs/plans/
 
 # rapid property-test failure files (re-generated on every failing run)
 **/testdata/rapid/
+
+# local Mooncake traces (internal data, not for the public fork)
+/inputs/traces/

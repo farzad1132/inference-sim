@@ -1,0 +1,5 @@
+# Session start rates (sessions/s). A session lasts about 80 s (8 turns, ~10 s apart), so rate R
+# keeps about 80*R sessions in flight: 0.25/s ~ 20 and 2.5/s ~ 200, the concurrency sweep's range.
+config: ../prediction.open_loop.baseline.yaml
+flag: --mooncake-rate
+values: [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5]

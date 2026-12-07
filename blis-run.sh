@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Run `blis run` or `blis replay` with its output in a fresh, dated results folder,
-# or run a concurrency sweep with one subfolder per point.
+# or run a sweep over one flag with one subfolder per point.
 #
 # Usage:
 #   ./blis-run.sh [-m "comment"] run|replay <blis args...>   # single run, args on the CLI
@@ -33,20 +33,26 @@
 # copy as config.yaml. Quote args that look like numbers but are not plain
 # decimals: YAML reads an unquoted 010 as 8 and 0x10 as 16.
 #
-# A sweep file names a run file and the concurrencies to run, in exactly these keys:
+# A sweep file names a run file and the points to run, in exactly these keys:
 #   config: ../prediction.baseline.yaml      # relative to the sweep file's folder
 #   flag: --mooncake-concurrency             # the flag each point sets
 #   concurrency: [20, 40, 60]                # positive, unique integers
+# or, for a flag that takes any positive number, `values` in place of `concurrency`:
+#   flag: --mooncake-rate
+#   values: [0.25, 0.5, 1]                   # positive, unique numbers
+# A whole-number value is written without a decimal point (1.0 runs as 1, folder v1).
+# Write exponents with a decimal point: YAML reads 1e-1 as a string, 1.0e-1 as 0.1.
 # Each point runs, from the run file's folder,
-#   blis <command> <args...> <flag> N --output <run>/cN/result.json
-# Results:
+#   blis <command> <args...> <flag> V --output <run>/<point>/result.json
+# where <point> is cV for concurrency and vV for values. Results:
 #   results/<date>_<comment>/{build.txt, sweep.yaml, config.yaml, c20/, c40/, c60/}
-# Each cN/ holds that point's result.json and console.log. The sweep stops at the
-# first failed point.
+# Each point folder holds that point's result.json and console.log. The sweep stops
+# at the first failed point. When the run file's args set the sweep's flag
+# themselves, the sweep drops that setting and says so on stderr, so one run file
+# serves both a single run and a sweep.
 #
 # The wrapper owns the output files, so it refuses --output, --format,
-# --trace-output and --saturation-report in the args, and the sweep's flag in the
-# args of the run file a sweep names.
+# --trace-output and --saturation-report in the args.
 
 set -euo pipefail
 
@@ -83,20 +89,14 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-# check_args FLAG ARGS...: refuse the flags the wrapper owns, and FLAG (the sweep's
-# own flag; empty in a single run). Both --name value and --name=value are caught.
+# check_args ARGS...: refuse the flags the wrapper owns. Both --name value and
+# --name=value are caught.
 check_args() {
-    local own="$1"
-    shift
     local forbidden=(--output --format --trace-output --saturation-report)
-    [[ -n "$own" ]] && forbidden+=("$own")
     local arg f
     for arg in "$@"; do
         for f in "${forbidden[@]}"; do
             if [[ "$arg" == "$f" || "$arg" == "$f="* ]]; then
-                if [[ "$f" == "$own" ]]; then
-                    die "the sweep sets $own; remove it from the run file's args"
-                fi
                 die "do not pass $f; the wrapper owns the output files"
             fi
         done
@@ -111,13 +111,13 @@ elif [[ -n "$config" || -n "$sweep" ]]; then
     [[ $# -eq 0 ]] || die "--config and --sweep take no other args; put them in the run file's args"
     python3 -c 'import yaml' 2>/dev/null || die "--config and --sweep need python3 with PyYAML"
     # The parser writes NUL-separated fields: the run file's absolute path, the
-    # command, the sweep flag (empty for --config), the number of args, the args,
-    # then the concurrencies. Command substitution would drop the NULs, so the
+    # command, the sweep flag (empty for --config), the point-folder prefix
+    # (c or v), the number of args, the args, then the point values. Command substitution would drop the NULs, so the
     # fields go through a temp file.
     fields_file="$(mktemp)"
     trap 'rm -f "$fields_file"' EXIT
     python3 - "${sweep:+sweep}" "${sweep:-$config}" >"$fields_file" <<'EOF' || exit 1
-import os, sys, yaml
+import math, os, sys, yaml
 
 is_sweep, path = sys.argv[1] == "sweep", sys.argv[2]
 
@@ -131,13 +131,13 @@ def load(path, keys):
             cfg = yaml.safe_load(f)
     except yaml.YAMLError as e:
         fail(f"invalid YAML: {e}")
-    if not isinstance(cfg, dict) or set(cfg) != keys:
-        fail("must have exactly the keys " + ", ".join(f"'{k}'" for k in sorted(keys)))
+    if not isinstance(cfg, dict) or set(cfg) not in keys:
+        fail("must have exactly the keys " + " or ".join(", ".join(f"'{k}'" for k in sorted(k)) for k in keys))
     return cfg, fail
 
-flag, conc = "", []
+flag, prefix, conc = "", "", []
 if is_sweep:
-    sw, fail = load(path, {"config", "flag", "concurrency"})
+    sw, fail = load(path, [{"config", "flag", "concurrency"}, {"config", "flag", "values"}])
     if not isinstance(sw["config"], str) or not sw["config"]:
         fail("'config' must be a file path")
     flag = sw["flag"]
@@ -145,17 +145,21 @@ if is_sweep:
         fail(f"'flag' must be a long flag such as --concurrency, got {flag!r}")
     if flag in ("--output", "--format", "--trace-output", "--saturation-report"):
         fail(f"'flag' {flag} is one the wrapper owns")
-    conc = sw["concurrency"]
+    key = "concurrency" if "concurrency" in sw else "values"
+    prefix = "c" if key == "concurrency" else "v"
+    conc = sw[key]
     if not isinstance(conc, list) or not conc:
-        fail("'concurrency' must be a non-empty list")
+        fail(f"'{key}' must be a non-empty list")
     for c in conc:
-        if isinstance(c, bool) or not isinstance(c, int) or c < 1:
+        if key == "concurrency" and (isinstance(c, bool) or not isinstance(c, int) or c < 1):
             fail(f"concurrency {c!r} is not a positive integer")
+        if key == "values" and (isinstance(c, bool) or not isinstance(c, (int, float)) or not math.isfinite(c) or c <= 0):
+            fail(f"value {c!r} is not a positive number")
     if len(set(conc)) != len(conc):
-        fail("'concurrency' has duplicate values")
+        fail(f"'{key}' has duplicate values")
     path = os.path.join(os.path.dirname(os.path.abspath(path)), sw["config"])
 
-run, fail = load(path, {"command", "args"})
+run, fail = load(path, [{"command", "args"}])
 cmd = run["command"]
 if cmd not in ("run", "replay"):
     fail(f"'command' must be run or replay, got {cmd!r}")
@@ -166,7 +170,24 @@ for a in run["args"]:
     if isinstance(a, bool) or not isinstance(a, (str, int, float)):
         fail(f"arg {a!r} is not a string or number")
     args.append(str(a))
-fields = [os.path.abspath(path), cmd, flag, str(len(args)), *args, *map(str, conc)]
+if flag:
+    # The sweep sets its flag at every point, so it drops the run file's own setting.
+    kept, i = [], 0
+    while i < len(args):
+        if args[i] == flag:
+            dropped, i = args[i:i + 2], i + 2
+        elif args[i].startswith(flag + "="):
+            dropped, i = args[i:i + 1], i + 1
+        else:
+            kept.append(args[i])
+            i += 1
+            continue
+        print(f"blis-run: the sweep replaces the run file's {' '.join(dropped)}", file=sys.stderr)
+    args = kept
+def point(c):
+    # One spelling per number, so 1 and 1.0 name the same folder v1.
+    return str(int(c)) if float(c).is_integer() else repr(float(c))
+fields = [os.path.abspath(path), cmd, flag, prefix, str(len(args)), *args, *map(point, conc)]
 if any("\0" in f for f in fields):
     fail("a value contains a NUL byte")
 sys.stdout.write("".join(s + "\0" for s in fields))
@@ -177,10 +198,11 @@ EOF
     config="${fields[0]}"
     command="${fields[1]}"
     flag="${fields[2]}"
-    nargs="${fields[3]}"
-    args=("${fields[@]:4:$nargs}")
-    points=("${fields[@]:$((4 + nargs))}")
-    check_args "$flag" "${args[@]}"
+    prefix="${fields[3]}"
+    nargs="${fields[4]}"
+    args=("${fields[@]:5:$nargs}")
+    points=("${fields[@]:$((5 + nargs))}")
+    check_args "${args[@]}"
 else
     [[ $# -ge 1 ]] || die "usage: blis-run.sh [-m comment] (run|replay <args...> | --config FILE | --sweep FILE)"
     command="$1"
@@ -188,7 +210,7 @@ else
     [[ "$command" == run || "$command" == replay ]] ||
         die "the first argument must be run or replay (or use --config or --sweep), got '$command'"
     args=("$@")
-    check_args "" "${args[@]}"
+    check_args "${args[@]}"
 fi
 
 # Build before creating the folder, so a failed build leaves nothing behind. The
@@ -249,9 +271,9 @@ fi
 
 for c in "${points[@]}"; do
     echo "blis-run: $flag $c" >&2
-    mkdir "$RUN_DIR/c$c"
+    mkdir "$RUN_DIR/$prefix$c"
     status=0
-    run_point "$RUN_DIR/c$c" "$command" "${args[@]}" "$flag" "$c" || status=$?
+    run_point "$RUN_DIR/$prefix$c" "$command" "${args[@]}" "$flag" "$c" || status=$?
     if [[ "$status" -ne 0 ]]; then
         echo "blis-run: $flag $c failed (exit $status); sweep stopped" >&2
         exit "$status"
