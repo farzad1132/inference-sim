@@ -1,0 +1,6 @@
+# Same rates as sweep.open_loop.warmup_nodelay.yaml, with Gamma (shape 0.5) session starts.
+# Session start rates (sessions/s). With no turn delays a session's 8 turns run back to back, so
+# throughput is a little under 8x the rate; 8/s reaches closed loop's 53 req/s at c200.
+config: ../prediction.open_loop.gamma0.5.warmup_nodelay.yaml
+flag: --mooncake-rate
+values: [0.8, 1.6, 2.4, 3.2, 4.0, 4.8, 5.6, 6.4, 7.2, 8.0]

@@ -1,0 +1,17 @@
+# Open loop on the no-salt baseline trace: sessions start at Gamma-drawn times (shape 0.5,
+# burstier than Poisson) in file order (rate set by the sweep), the first 250 served but left out
+# of the metrics, every later turn sent as soon as the previous one completes (aiperf
+# --ignore-trace-delays).
+command: replay
+args: [
+  --scenario, gemma-4-26b-a4b-rtx6000pro-fp8-vllm-tp1.yaml,
+  --scenarios, ../scenarios,
+  --mooncake, /home/farzad/aisim/inputs/traces/31_10_2026_mooncake_npc_replay_pr354.no_salt.hashed_b64.jsonl,
+  --mooncake-format, mooncake,
+  --mooncake-block-size, 64,
+  --mooncake-arrival, gamma,
+  --mooncake-arrival-smoothness, 0.5,
+  --mooncake-rate, 1,
+  --mooncake-warmup-sessions, 250,
+  --mooncake-ignore-trace-delays,
+]
